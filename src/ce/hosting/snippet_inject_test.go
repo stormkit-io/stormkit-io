@@ -6,10 +6,12 @@ import (
 	"compress/gzip"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
 	hosting "github.com/stormkit-io/stormkit-io/src/ce/hosting"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stretchr/testify/suite"
 )
@@ -162,6 +164,51 @@ func (s *SnippetInjectSuite) Test_InjectsIntoUnusuallyCasedHTML() {
 	}
 
 	out := hosting.InjectSnippets(s.request(snippetHost(headAppendSnippet()), "/"), res)
+
+	body, ok := out.Data.(string)
+	s.Require().True(ok)
+	s.Contains(body, "<!--sk-head--></head>")
+}
+
+// withInspectLimit lowers the HTML inspect limit for the duration of a test.
+func (s *SnippetInjectSuite) withInspectLimit(limit int64) {
+	previous := config.Get().HTMLInspectMaxBytes
+	config.Get().HTMLInspectMaxBytes = limit
+
+	s.T().Cleanup(func() { config.Get().HTMLInspectMaxBytes = previous })
+}
+
+// Test_SkipsGzipOverInspectLimit verifies that a compressed page expanding
+// past the limit is served unchanged instead of being decompressed in full.
+func (s *SnippetInjectSuite) Test_SkipsGzipOverInspectLimit() {
+	s.withInspectLimit(1024)
+
+	html := "<html><head></head><body>" + strings.Repeat("a", 4096) + "</body></html>"
+	original := gzipBytes(html)
+	s.Require().Less(len(original), 1024, "compressed body must fit under the limit")
+
+	out := hosting.InjectSnippets(s.request(snippetHost(headAppendSnippet()), "/"), encodedResponse("gzip", original))
+
+	s.Equal("gzip", out.Headers.Get("Content-Encoding"))
+	s.Equal(original, out.Data)
+}
+
+// Test_InjectsIntoPlainHTMLOverInspectLimit verifies that the cap only applies
+// to compressed bodies.
+func (s *SnippetInjectSuite) Test_InjectsIntoPlainHTMLOverInspectLimit() {
+	s.withInspectLimit(16)
+
+	out := hosting.InjectSnippets(s.request(snippetHost(headAppendSnippet()), "/"), encodedResponse("", []byte(sampleHTML)))
+
+	body, ok := out.Data.(string)
+	s.Require().True(ok)
+	s.Contains(body, "<!--sk-head--></head>")
+}
+
+func (s *SnippetInjectSuite) Test_InjectsAtInspectLimit() {
+	s.withInspectLimit(int64(len(sampleHTML)))
+
+	out := hosting.InjectSnippets(s.request(snippetHost(headAppendSnippet()), "/"), encodedResponse("gzip", gzipBytes(sampleHTML)))
 
 	body, ok := out.Data.(string)
 	s.Require().True(ok)
