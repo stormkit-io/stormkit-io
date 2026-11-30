@@ -424,6 +424,28 @@ func (s *HCloudSuite) Test_Invoke() {
 	s.Equal("rendered /about", string(result.Body))
 }
 
+// Test_Invoke_CloudRefusesLocal verifies that Stormkit Cloud never runs a
+// function from HCloud on its own hosting servers, with or without a server
+// command.
+func (s *HCloudSuite) Test_Invoke_CloudRefusesLocal() {
+	location := s.upload().Server.Location
+
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	for _, command := range []string{"", "node server.js"} {
+		result, err := s.client().Invoke(integrations.InvokeArgs{
+			ARN:     location,
+			Method:  shttp.MethodGet,
+			URL:     &url.URL{Path: "/about"},
+			Command: command,
+		})
+
+		s.ErrorIs(err, integrations.ErrCloudLocalInvoke, command)
+		s.Nil(result, command)
+	}
+}
+
 // Test_Invoke_ServerCmd verifies that a long-running server can be found
 // under its stored location, which is how hosting stops a deployment that
 // failed its warm-up.

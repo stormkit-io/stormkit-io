@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/database/databasetest"
 	"github.com/stormkit-io/stormkit-io/src/lib/factory"
 	"github.com/stretchr/testify/suite"
@@ -55,6 +56,25 @@ func (s *EnvModelSuite) Test_Config_Validation() {
 	s.Equal([]string{
 		"Auto deploy branches regex is invalid: error parsing regexp: missing closing ) in `(invalid-regex`",
 	}, buildconf.Validate(config))
+}
+
+// Test_Config_Validation_ServerCmdOnCloud verifies that a server command is
+// rejected on Stormkit Cloud and accepted on self-hosted instances.
+func (s *EnvModelSuite) Test_Config_Validation_ServerCmdOnCloud() {
+	env := &buildconf.Env{
+		Name:   "production",
+		Branch: "main",
+		Data:   &buildconf.BuildConf{ServerCmd: "node server.js"},
+	}
+
+	s.Nil(buildconf.Validate(env))
+
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	s.Equal([]string{
+		"Server commands are only supported on self-hosted Stormkit",
+	}, buildconf.Validate(env))
 }
 
 func (s *EnvModelSuite) Test_JSON_MasksEnvVars() {
