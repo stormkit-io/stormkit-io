@@ -131,6 +131,66 @@ func (s *HandlerUpdateSubscriptionSuite) Test_CancelSubscription_NoCloudUser() {
 	s.Equal(http.StatusOK, response.Status)
 }
 
+// premiumUser creates a Cloud user on the Premium plan with the suite's
+// customer email.
+func (s *HandlerUpdateSubscriptionSuite) premiumUser() *factory.MockUser {
+	usr := s.MockUser(map[string]any{
+		"Metadata": user.UserMeta{
+			PackageName:    config.PackagePremium,
+			SeatsPurchased: 3,
+		},
+	})
+
+	s.customer.Email = usr.PrimaryEmail()
+
+	return usr
+}
+
+// otherProductSubscription returns a subscription for a product that is not
+// a Cloud plan, such as a Cloud instance.
+func (s *HandlerUpdateSubscriptionSuite) otherProductSubscription() stripe.Subscription {
+	return stripe.Subscription{
+		ID:       "sub_other123",
+		Customer: s.customer,
+		Items: &stripe.SubscriptionItemList{
+			Data: []*stripe.SubscriptionItem{
+				{
+					Plan:     &stripe.Plan{Product: &stripe.Product{ID: "prod_other_product"}},
+					Quantity: 1,
+				},
+			},
+		},
+	}
+}
+
+// Test_UpdateSubscription_IgnoresOtherProducts verifies that a subscription
+// without a Cloud plan product leaves the user's plan unchanged.
+func (s *HandlerUpdateSubscriptionSuite) Test_UpdateSubscription_IgnoresOtherProducts() {
+	usr := s.premiumUser()
+
+	s.mockClient.On("Customers", s.customer.ID, (*stripe.CustomerParams)(nil)).Return(s.customer, nil)
+	s.Equal(http.StatusOK, subscriptionhandlers.UpdateSubscription(s.req, s.otherProductSubscription()).Status)
+
+	updatedUser, err := user.NewStore().UserByID(usr.ID)
+	s.NoError(err)
+	s.Equal(config.PackagePremium, updatedUser.Metadata.PackageName)
+	s.Equal(3, updatedUser.Metadata.SeatsPurchased)
+}
+
+// Test_CancelSubscription_IgnoresOtherProducts verifies that cancelling a
+// subscription without a Cloud plan product does not downgrade the user.
+func (s *HandlerUpdateSubscriptionSuite) Test_CancelSubscription_IgnoresOtherProducts() {
+	usr := s.premiumUser()
+
+	s.mockClient.On("Customers", s.customer.ID, (*stripe.CustomerParams)(nil)).Return(s.customer, nil)
+	s.Equal(http.StatusOK, subscriptionhandlers.CancelSubscription(s.req, s.otherProductSubscription()).Status)
+
+	updatedUser, err := user.NewStore().UserByID(usr.ID)
+	s.NoError(err)
+	s.Equal(config.PackagePremium, updatedUser.Metadata.PackageName)
+	s.Equal(3, updatedUser.Metadata.SeatsPurchased)
+}
+
 func (s *HandlerUpdateSubscriptionSuite) Test_UpdateSubscription_CustomerNotFound() {
 	customer := &stripe.Customer{
 		ID:    "cus_test345",
