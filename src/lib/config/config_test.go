@@ -31,6 +31,7 @@ func (s *PackageSuite) AfterTest(_, _ string) {
 	os.Unsetenv("STORMKIT_HTTP_CLIENT_BODY_TIMEOUT")
 	os.Unsetenv("STORMKIT_PROXY_LOCAL_DIAL")
 	os.Unsetenv("STORMKIT_TRUSTED_PROXIES")
+	os.Unsetenv("STORMKIT_HTML_INSPECT_MAX_MB")
 }
 
 func (s *PackageSuite) Test_HTTPTimeouts_Defaults() {
@@ -80,6 +81,20 @@ func (s *PackageSuite) Test_ProxyLocalDial_TurnedOff() {
 	for _, v := range []string{"false", "False", "0", "no", "off", "OFF"} {
 		os.Setenv("STORMKIT_PROXY_LOCAL_DIAL", v)
 		s.False(config.New().ProxyLocalDial, v)
+	}
+}
+
+// Test_HTMLInspectMaxBytes verifies the value is read in megabytes and that
+// empty, zero, negative, oversized and unparsable values use the default.
+func (s *PackageSuite) Test_HTMLInspectMaxBytes() {
+	s.Equal(int64(10<<20), config.New().HTMLInspectMaxBytes)
+
+	os.Setenv("STORMKIT_HTML_INSPECT_MAX_MB", "25")
+	s.Equal(int64(25<<20), config.New().HTMLInspectMaxBytes)
+
+	for _, v := range []string{"0", "-1", "1025", "99999999999999", "ten"} {
+		os.Setenv("STORMKIT_HTML_INSPECT_MAX_MB", v)
+		s.Equal(int64(10<<20), config.New().HTMLInspectMaxBytes, v)
 	}
 }
 

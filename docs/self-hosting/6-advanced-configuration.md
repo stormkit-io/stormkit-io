@@ -77,6 +77,14 @@ A [data loader](/docs/features/redirects-and-path-rewrites#dynamic-pages) on a r
 
 > **Security note:** With this enabled, anyone who can edit redirect rules can make Stormkit send requests to any service on its network. Only enable it when everyone with that access is trusted.
 
+## HTML Inspection
+
+To inject [snippets](/docs/features/snippets) and to detect the analytics script, Stormkit reads HTML responses and, when they are gzip or deflate compressed, decompresses them in memory. A compressed response that expands past the limit below is served unchanged: no snippets are injected into it, and a prefetch of it is counted as a page view. This keeps a deliberately crafted response (a "decompression bomb") from exhausting the hosting server's memory.
+
+| Variable                       | Default | Description                                                                                                                                                                                                                         |
+| ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORMKIT_HTML_INSPECT_MAX_MB` | `10`    | Largest size, in megabytes after decompression, that Stormkit decompresses a compressed HTML response to. Uncompressed responses are not capped. Must be between `1` and `1024`; empty, `0` or out-of-range values use the default. |
+
 ## HTTP Timeouts
 
 The following environment variables control the HTTP server timeouts. Values are parsed as Go duration strings; you should include a unit suffix (e.g. `30s`, `1m`, `500ms`). Bare integers without a unit (e.g. `30`) are interpreted as nanoseconds (e.g. `30` → `30ns`), which results in an extremely short timeout and is almost never desired. When unset, the defaults shown below are used.

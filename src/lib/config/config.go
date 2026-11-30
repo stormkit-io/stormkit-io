@@ -292,6 +292,13 @@ type Config struct {
 	// STORMKIT_PROXY_LOCAL_DIAL=false turns it off.
 	ProxyLocalDial bool
 
+	// HTMLInspectMaxBytes caps how large an HTML response may be, once
+	// decompressed, for hosting to inject snippets into it or look for the
+	// analytics script. Larger responses are served unchanged. Set in
+	// megabytes with STORMKIT_HTML_INSPECT_MAX_MB; defaults to 10. Only
+	// compressed responses are capped.
+	HTMLInspectMaxBytes int64
+
 	HTTPTimeouts     *HttpTimeoutsConfig
 	DbConfigTimeouts *DbConfigTimeouts
 }
@@ -380,6 +387,8 @@ func New() *Config {
 		ProxyProtocol:     isTrueString(os.Getenv("STORMKIT_PROXY_PROTOCOL")),
 		TrustedProxies:    ParseTrustedProxies(os.Getenv("STORMKIT_TRUSTED_PROXIES")),
 		ProxyLocalDial:    !isFalseString(os.Getenv("STORMKIT_PROXY_LOCAL_DIAL")),
+
+		HTMLInspectMaxBytes: htmlInspectMaxBytes(os.Getenv("STORMKIT_HTML_INSPECT_MAX_MB")),
 
 		HTTPTimeouts: &HttpTimeoutsConfig{
 			ReadTimeout:       getDuration(os.Getenv("STORMKIT_HTTP_READ_TIMEOUT"), 30*time.Second),
@@ -805,6 +814,22 @@ func getInt(val string, def int) int {
 	}
 
 	return valInt
+}
+
+// htmlInspectMaxBytes converts STORMKIT_HTML_INSPECT_MAX_MB to bytes. Empty,
+// zero, negative and oversized values fall back to the default of 10 MB, so a
+// typo cannot turn snippet injection off for every site.
+func htmlInspectMaxBytes(val string) int64 {
+	const defaultMB, maxMB = 10, 1024
+
+	mb := getInt(val, defaultMB)
+
+	if mb < 1 || mb > maxMB {
+		slog.Errorf("STORMKIT_HTML_INSPECT_MAX_MB must be between 1 and %d, using %d", maxMB, defaultMB)
+		mb = defaultMB
+	}
+
+	return int64(mb) << 20
 }
 
 // ParseTrustedProxies parses a comma-separated list of CIDRs and bare IPs.

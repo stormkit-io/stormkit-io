@@ -918,9 +918,13 @@ func responseBytes(res *shttp.Response) ([]byte, bool) {
 
 // decodeBody returns the body as plaintext, transparently decompressing gzip
 // and deflate payloads. The bool is false when the encoding is one we can't
-// decode (e.g. brotli), so the caller can leave the response untouched rather
-// than corrupt it.
+// decode (e.g. brotli), or when a compressed body expands past the configured
+// HTMLInspectMaxBytes, so the caller can leave the response untouched rather
+// than corrupt it or exhaust memory on a decompression bomb. Uncompressed
+// bodies are already in memory and are not capped.
 func decodeBody(encoding string, data []byte) ([]byte, bool) {
+	limit := config.Get().HTMLInspectMaxBytes
+
 	switch strings.ToLower(strings.TrimSpace(encoding)) {
 	case "", "identity":
 		return data, true
@@ -933,27 +937,27 @@ func decodeBody(encoding string, data []byte) ([]byte, bool) {
 
 		defer zr.Close()
 
-		out, err := io.ReadAll(zr)
-
-		if err != nil {
-			return nil, false
-		}
-
-		return out, true
+		return readLimited(zr, limit)
 	case "deflate":
 		fr := flate.NewReader(bytes.NewReader(data))
 		defer fr.Close()
 
-		out, err := io.ReadAll(fr)
-
-		if err != nil {
-			return nil, false
-		}
-
-		return out, true
+		return readLimited(fr, limit)
 	default:
 		return nil, false
 	}
+}
+
+// readLimited reads r fully, or returns false once it yields more than limit
+// bytes.
+func readLimited(r io.Reader, limit int64) ([]byte, bool) {
+	out, err := io.ReadAll(io.LimitReader(r, limit+1))
+
+	if err != nil || int64(len(out)) > limit {
+		return nil, false
+	}
+
+	return out, true
 }
 
 // injectSnippets injects the configured snippets into the HTML response body.
