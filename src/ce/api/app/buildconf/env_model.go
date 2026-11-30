@@ -540,6 +540,10 @@ func Validate(env *Env) []string {
 
 	if env.Data != nil {
 		errors = append(errors, ValidateWatchPaths(env.Data.WatchPaths)...)
+
+		if env.Data.ServerCmd != "" && config.IsStormkitCloud() {
+			errors = append(errors, "Server commands are only supported on self-hosted Stormkit")
+		}
 	}
 
 	if len(errors) == 0 {

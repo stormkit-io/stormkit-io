@@ -26,6 +26,10 @@ const hcloudPrefix = "hcloud"
 
 var errHCloudArtifactMissing = errors.New("deployment artifact is not in the bucket")
 
+// ErrCloudLocalInvoke is returned when Stormkit Cloud is asked to run a
+// function stored on HCloud instead of on Lambda.
+var ErrCloudLocalInvoke = errors.New("stormkit cloud runs functions on lambda only")
+
 // hcloudLocationPattern matches <bucket>/<app-id>/<deployment-id>/<name>.zip
 // with an optional path inside the zip. Locations come back from the runner,
 // so they are checked before they become paths on this server's disk.
@@ -265,6 +269,12 @@ func (c *HCloudClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
 		}
 
 		return legacy.Invoke(args)
+	}
+
+	// On Stormkit Cloud, customer code runs on Lambda only. The hosting
+	// servers hold platform credentials, so they never run it themselves.
+	if config.IsStormkitCloud() {
+		return nil, ErrCloudLocalInvoke
 	}
 
 	loc, err := c.parse(args.ARN)
