@@ -114,6 +114,14 @@ func UpdateSubscription(req *shttp.RequestContext, subscription stripe.Subscript
 		return SendSelfHostedLicense(req, customer, subscription)
 	}
 
+	packageName, quantity, ok := cloudPlan(subscription)
+
+	// Subscriptions for other products, such as Cloud instances, share the
+	// customer email but must not change the Cloud plan.
+	if !ok {
+		return shttp.OK()
+	}
+
 	store := user.NewStore()
 	usr, err := store.UserByEmail(req.Context(), []string{customer.Email})
 
@@ -124,18 +132,6 @@ func UpdateSubscription(req *shttp.RequestContext, subscription stripe.Subscript
 	if usr == nil {
 		slog.Errorf("cloud subscription event for unknown user: %s", customer.Email)
 		return shttp.OK()
-	}
-
-	packageName := config.PackageFree
-	quantity := int64(0)
-
-	if subscription.Items != nil {
-		for _, sub := range subscription.Items.Data {
-			if pck := cloudProductIDToPackage[sub.Plan.Product.ID]; pck != "" {
-				packageName = pck
-				quantity = sub.Quantity
-			}
-		}
 	}
 
 	meta := usr.Metadata
@@ -172,6 +168,10 @@ func CancelSubscription(req *shttp.RequestContext, subscription stripe.Subscript
 			return shttp.Error(err, fmt.Sprintf("error while deleting self-hosted license for %s: %v", customer.Email, err))
 		}
 
+		return shttp.OK()
+	}
+
+	if _, _, ok := cloudPlan(subscription); !ok {
 		return shttp.OK()
 	}
 
@@ -273,6 +273,22 @@ func isSelfHosted(subscription stripe.Subscription) bool {
 	}
 
 	return false
+}
+
+// cloudPlan resolves the Cloud package and seat count from a subscription's
+// items. ok is false when the subscription holds no Cloud plan product.
+func cloudPlan(subscription stripe.Subscription) (packageName string, quantity int64, ok bool) {
+	if subscription.Items == nil {
+		return "", 0, false
+	}
+
+	for _, sub := range subscription.Items.Data {
+		if pck := cloudProductIDToPackage[sub.Plan.Product.ID]; pck != "" {
+			return pck, sub.Quantity, true
+		}
+	}
+
+	return "", 0, false
 }
 
 // selfHostedPlan resolves the package name and seat count from a subscription's items.
