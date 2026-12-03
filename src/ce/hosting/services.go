@@ -61,7 +61,10 @@ func Services(r *shttp.Router) *shttp.Service {
 
 	// Reserved /_stormkit/* endpoints are declared as explicit routes and MUST
 	// be registered before the catch-all so mux matches them first.
-	registerReservedRoutes(s)
+	// Stormkit Cloud answers them before forwarding to a compute runner.
+	if !config.IsCompute() {
+		registerReservedRoutes(s)
+	}
 
 	s.NewEndpoint("/").CatchAll(WithHost(HandlerForward), devDomain)
 

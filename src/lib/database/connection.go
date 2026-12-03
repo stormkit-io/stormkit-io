@@ -46,6 +46,10 @@ func (c DBConf) URL() string {
 // Connection will return the currently open connection. If there is none found,
 // it will create a new instance.
 func Connection() *sql.DB {
+	if disabled.Load() {
+		return nil
+	}
+
 	dbmux.Lock()
 	defer dbmux.Unlock()
 
@@ -64,6 +68,15 @@ type ConnectionOptions struct {
 }
 
 var dbmux sync.Mutex
+
+// disabled is set by processes without a platform database, such as compute
+// runners, whose default database host would reach the apps' database.
+var disabled atomic.Bool
+
+// Disable makes Connection return nil without connecting.
+func Disable() {
+	disabled.Store(true)
+}
 
 // Configure allows configure database connection.
 func Configure(c DBConf) {

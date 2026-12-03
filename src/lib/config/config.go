@@ -712,6 +712,18 @@ func IsDevelopment() bool {
 	return edition == "development"
 }
 
+// IsCompute reports whether this process runs as a compute runner, which
+// STORMKIT_COMPUTE=true asks for: hosting on a team's own machine, serving
+// the requests Stormkit Cloud forwards to it, with no platform database.
+func IsCompute() bool {
+	switch strings.ToLower(os.Getenv("STORMKIT_COMPUTE")) {
+	case "true", "1", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 // IsSelfHosted returns tru if the build-time 'selfHosted'
 // variable is set to 'true'.
 func IsSelfHosted() bool {

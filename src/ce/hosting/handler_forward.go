@@ -601,6 +601,10 @@ func (r *RequestServer) Dynamic() *shttp.Response {
 		result.Body = []byte(result.ErrorMessage)
 	}
 
+	if config.IsCompute() {
+		result.Headers = withLogsHeader(withLogsHeaderParams{Headers: result.Headers, Logs: result.Logs})
+	}
+
 	r.res = &shttp.Response{
 		Data:    result.Body,
 		Status:  result.StatusCode,

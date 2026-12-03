@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
@@ -58,6 +61,28 @@ type HCloudClient struct {
 
 	instance    *AWSClient // Publishes and deletes functions on Lambda
 	instanceMux sync.Mutex
+}
+
+// HCloudLinks returns a client without storage credentials, for compute
+// runners. It downloads each zip from the link Stormkit Cloud added with
+// AddDownloadLinks, and extracts it under root.
+func HCloudLinks(root string) *HCloudClient {
+	if root == "" {
+		root = path.Join(os.TempDir(), "stormkit")
+	}
+
+	return &HCloudClient{local: Filesys(), root: path.Join(root, hcloudPrefix)}
+}
+
+// downloadLinks maps zip locations, such as hcloud:<bucket>/<key>.zip, to
+// short-lived links to download them from.
+var downloadLinks sync.Map
+
+// AddDownloadLinks records links to download zips from, keyed by location.
+func AddDownloadLinks(links map[string]string) {
+	for location, link := range links {
+		downloadLinks.Store(location, link)
+	}
 }
 
 var CachedHCloudClient *HCloudClient
@@ -241,6 +266,10 @@ func (c *HCloudClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
 	}
 
 	if loc.inner == "" && args.FileName == "" {
+		if c.s3 == nil {
+			return nil, errors.New("hcloud storage is not configured")
+		}
+
 		return c.s3.getFile(GetFileArgs{Location: loc.bucket + "/" + loc.key})
 	}
 
@@ -273,7 +302,7 @@ func (c *HCloudClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
 
 	// On Stormkit Cloud, customer code runs on Lambda only. The hosting
 	// servers hold platform credentials, so they never run it themselves.
-	if config.IsStormkitCloud() {
+	if config.IsStormkitCloud() && !config.IsCompute() {
 		return nil, ErrCloudLocalInvoke
 	}
 
@@ -471,6 +500,10 @@ type downloadParams struct {
 }
 
 func (c *HCloudClient) download(p downloadParams) error {
+	if c.s3 == nil {
+		return c.downloadLink(p)
+	}
+
 	f, err := os.Create(p.dest)
 
 	if err != nil {
@@ -489,6 +522,48 @@ func (c *HCloudClient) download(p downloadParams) error {
 	if errors.As(err, &nsk) {
 		return errHCloudArtifactMissing
 	}
+
+	return err
+}
+
+// downloadLink downloads the zip from the link Stormkit Cloud sent for it.
+func (c *HCloudClient) downloadLink(p downloadParams) error {
+	link, ok := downloadLinks.Load(fmt.Sprintf("%s:%s/%s", hcloudPrefix, p.loc.bucket, p.loc.key))
+
+	if !ok {
+		return fmt.Errorf("no download link for %s", p.loc.key)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link.(string), nil)
+
+	if err != nil {
+		return err
+	}
+
+	res, err := http.DefaultClient.Do(req)
+
+	if err != nil {
+		return err
+	}
+
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("cannot download %s: status %d", p.loc.key, res.StatusCode)
+	}
+
+	f, err := os.Create(p.dest)
+
+	if err != nil {
+		return err
+	}
+
+	defer f.Close()
+
+	_, err = io.Copy(f, res.Body)
 
 	return err
 }
