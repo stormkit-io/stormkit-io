@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -88,8 +89,14 @@ func (s *store) Config(ctx context.Context) (InstanceConfig, error) {
 	cnf := &InstanceConfig{}
 
 	// Compute runners have no platform database: the defaults below, read
-	// from the environment, are their whole config.
-	if s.Conn != nil {
+	// from the environment, are their whole config. Anywhere else, a missing
+	// connection is an error: caching the defaults would hide the instance's
+	// own settings until the cache is reset.
+	if !config.IsCompute() {
+		if s.Conn == nil {
+			return InstanceConfig{}, errors.New("no database connection")
+		}
+
 		row, err := s.QueryRow(ctx, stmt.selectConfig)
 
 		if err != nil {
