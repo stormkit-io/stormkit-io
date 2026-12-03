@@ -85,22 +85,24 @@ func (s *store) Config(ctx context.Context) (InstanceConfig, error) {
 		return *cnf, nil
 	}
 
-	var cnf *InstanceConfig
+	cnf := &InstanceConfig{}
 
-	row, err := s.QueryRow(ctx, stmt.selectConfig)
+	// Compute runners have no platform database: the defaults below, read
+	// from the environment, are their whole config.
+	if s.Conn != nil {
+		row, err := s.QueryRow(ctx, stmt.selectConfig)
 
-	if err != nil {
-		return InstanceConfig{}, err
-	}
-
-	cnf = &InstanceConfig{}
-
-	if err := row.Scan(cnf); err != nil {
-		if err == sql.ErrNoRows {
-			return InstanceConfig{}, nil
+		if err != nil {
+			return InstanceConfig{}, err
 		}
 
-		return InstanceConfig{}, err
+		if err := row.Scan(cnf); err != nil {
+			if err == sql.ErrNoRows {
+				return InstanceConfig{}, nil
+			}
+
+			return InstanceConfig{}, err
+		}
 	}
 
 	// Ensure DomainConfig is always set, this adds backwards compatibility for instances

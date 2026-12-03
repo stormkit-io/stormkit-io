@@ -3,6 +3,7 @@ package hosting
 import (
 	"context"
 	"fmt"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"strings"
 	"sync"
 	"time"
@@ -165,6 +166,13 @@ func (h *Host) RequestConfig() error {
 			zap.String("host", h.Name),
 		},
 	})
+
+	if config.IsCompute() {
+		cnf, err := computeConfig(computeConfigParams{Request: h.Request.Request, Host: h.Name})
+		h.Config = cnf
+
+		return err
+	}
 
 	confs, err := FetchAppConf(h.Name)
 

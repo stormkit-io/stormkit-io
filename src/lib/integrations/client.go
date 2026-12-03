@@ -153,7 +153,9 @@ func Client(args ...ClientArgs) ClientInterface {
 	clientOnce.Do(func() {
 		// HCloud comes first: it is opted into on top of an existing provider
 		// and still serves the deployments stored there.
-		if cfg.HCloud != nil || opts.Provider == config.ProviderHCloud {
+		if config.IsCompute() {
+			CachedClient = HCloudLinks(cfg.Deployer.StorageDir)
+		} else if cfg.HCloud != nil || opts.Provider == config.ProviderHCloud {
 			CachedClient, initErr = HCloud(opts)
 		} else if cfg.AWS != nil || opts.Provider == config.ProviderAWS {
 			CachedClient, initErr = AWS(opts, nil)

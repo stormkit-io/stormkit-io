@@ -1,6 +1,7 @@
 package hosting
 
 import (
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"net/http"
 	"time"
 
@@ -32,6 +33,11 @@ const (
 // WithAuthWall shows the login form to visitors of a protected environment
 // until they log in, and passes the login's email and metadata to the app.
 func WithAuthWall(req *RequestContext) (*shttp.Response, error) {
+	// Stormkit Cloud runs the wall before forwarding to a compute runner.
+	if config.IsCompute() {
+		return nil, nil
+	}
+
 	// Only the wall sets these, so a visitor cannot pose as a login.
 	req.Header.Del(HeaderAuthWallEmail)
 	req.Header.Del(HeaderAuthWallMetadata)

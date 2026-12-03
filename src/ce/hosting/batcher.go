@@ -3,6 +3,7 @@ package hosting
 import (
 	"context"
 	"encoding/json"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"sync"
 	"time"
 
@@ -29,6 +30,12 @@ var (
 // through that wait lined every concurrent request up behind a single round
 // trip.
 func Queue(record *jobs.HostingRecord) error {
+	// Compute runners have no worker to store records. Stormkit Cloud records
+	// the requests it forwards, and function logs return with the response.
+	if config.IsCompute() {
+		return nil
+	}
+
 	return batcher().Push(record)
 }
 

@@ -83,8 +83,8 @@ func handler() http.Handler {
 	r := shttp.NewRouter()
 	r.RegisterMiddleware(hosting.WithTimeout)
 	r.RegisterMiddleware(hosting.InternalHandlers(hosting.InternalHandlerOpts{
-		App:    !config.IsStormkitCloud(),
-		API:    os.Getenv("STORMKIT_API") != "off",
+		App:    !config.IsStormkitCloud() && !config.IsCompute(),
+		API:    os.Getenv("STORMKIT_API") != "off" && !config.IsCompute(),
 		Health: true,
 	}))
 	r.RegisterService(hosting.Services)
@@ -95,6 +95,12 @@ func handler() http.Handler {
 func main() {
 	os.Setenv("STORMKIT_SERVICE_NAME", rediscache.ServiceHosting)
 
+	// A compute runner serves a team's apps on the team's machine, where the
+	// only database is the apps' own.
+	if config.IsCompute() {
+		database.Disable()
+	}
+
 	c := config.Get()
 
 	if conn := database.Connection(); conn != nil {
@@ -104,8 +110,10 @@ func main() {
 		go admin.StartDiskMaintenance(context.Background())
 	}
 
-	// Register redis listeners
-	hosting.RegisterListeners()
+	// Register redis listeners. A compute runner's Redis is its own.
+	if !config.IsCompute() {
+		hosting.RegisterListeners()
+	}
 
 	maybePProfListener()
 
@@ -120,7 +128,7 @@ func main() {
 	https := strings.ToLower(os.Getenv("STORMKIT_HTTPS"))
 	skipTLS := https == "false" || https == "0" || https == "off"
 
-	if (config.IsDevelopment() && !config.IsStormkitCloud()) || skipTLS {
+	if (config.IsDevelopment() && !config.IsStormkitCloud()) || skipTLS || config.IsCompute() {
 		nonMagic(h, config.LocalhostPort)
 		return
 	}
