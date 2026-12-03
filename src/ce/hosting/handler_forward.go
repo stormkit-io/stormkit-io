@@ -117,6 +117,12 @@ func HandlerForward(req *RequestContext) (res *shttp.Response) {
 		return cached
 	}
 
+	// Runs after the middlewares, which removed any identity headers the
+	// visitor sent and applied the redirects.
+	if rs.forwardsToCompute() {
+		return rs.forwardToCompute()
+	}
+
 	return rs.Handle()
 }
 

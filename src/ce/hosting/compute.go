@@ -15,7 +15,10 @@ import (
 	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/integrations"
+	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
 // Headers between Stormkit Cloud and compute runners. Stormkit Cloud resolves
@@ -155,4 +158,99 @@ func withLogsHeader(p withLogsHeaderParams) http.Header {
 	}
 
 	return headers
+}
+
+// forwardsToCompute reports whether this request runs on the team's own
+// machine rather than here.
+func (r *RequestServer) forwardsToCompute() bool {
+	cnf := r.req.Host.Config
+
+	return !config.IsCompute() && cnf != nil && cnf.ComputeAddress != "" && cnf.ComputeSecret != ""
+}
+
+// forwardToCompute proxies the request to the team's machine, with the host
+// config and links to the deployment's zips attached and signed. Its logs
+// come back in a header, which is stored and removed.
+func (r *RequestServer) forwardToCompute() *shttp.Response {
+	cnf := *r.req.Host.Config
+
+	// The machine serves plain HTTP behind Stormkit Cloud; the certificate
+	// stays here. Snippets are injected here, like custom headers, when the
+	// response comes back.
+	cnf.CertKey = ""
+	cnf.CertValue = ""
+	cnf.Snippets = nil
+
+	links := map[string]string{}
+
+	if client, ok := integrations.Client().(*integrations.HCloudClient); ok {
+		for _, location := range []string{cnf.StorageLocation, cnf.FunctionLocation, cnf.APILocation} {
+			if !strings.HasPrefix(location, "hcloud:") {
+				continue
+			}
+
+			zip, link, err := client.DownloadLink(r.req.Context(), location)
+
+			if err != nil {
+				return r.Error(err)
+			}
+
+			links[zip] = link
+		}
+	}
+
+	data, err := json.Marshal(ComputeConfig{Config: &cnf, Links: links})
+
+	if err != nil {
+		return r.Error(err)
+	}
+
+	value := base64.StdEncoding.EncodeToString(data)
+
+	r.req.Header.Set(ComputeConfigHeader, value)
+	r.req.Header.Set(ComputeSignatureHeader, SignComputeConfig(SignComputeConfigParams{
+		Secret: cnf.ComputeSecret,
+		Host:   r.req.Host.Name,
+		Config: value,
+		Time:   time.Now(),
+	}))
+
+	res := shttp.Proxy(r.req.RequestContext, shttp.ProxyArgs{
+		Target:          "http://" + r.req.Host.Name + r.req.URL().RequestURI(),
+		DialAddr:        cnf.ComputeAddress,
+		FollowRedirects: utils.Ptr(false),
+	})
+
+	if res.Error != nil {
+		return r.Error(res.Error)
+	}
+
+	r.logs = readLogsHeader(res.Headers)
+
+	return res
+}
+
+// readLogsHeader returns the logs a compute runner attached, and removes
+// them from the response.
+func readLogsHeader(headers http.Header) []integrations.Log {
+	value := headers.Get(LogsHeader)
+	headers.Del(LogsHeader)
+
+	if value == "" {
+		return nil
+	}
+
+	data, err := base64.StdEncoding.DecodeString(value)
+
+	if err != nil {
+		return nil
+	}
+
+	logs := []integrations.Log{}
+
+	if err := json.Unmarshal(data, &logs); err != nil {
+		return nil
+	}
+
+	return logs
 }
