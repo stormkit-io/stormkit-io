@@ -3,6 +3,7 @@ package appconf_test
 import (
 	"context"
 	"fmt"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"net/http"
 	"testing"
 
@@ -153,6 +154,39 @@ func (s *appconfSuite) Test_ByDeploymentID() {
 		BodyAppend:  "S1",
 		BodyPrepend: "S2",
 	}, appconf.SnippetsHTML(configs[0].Snippets))
+}
+
+// Test_ByDeploymentID_Compute verifies that a team running on its own
+// machine gets the machine's address and the decrypted secret.
+func (s *appconfSuite) Test_ByDeploymentID_Compute() {
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	_, err := s.conn.Exec(
+		"INSERT INTO team_compute (team_id, compute_address, compute_secret) VALUES ($1, $2, $3)",
+		s.app.TeamID, "10.0.0.5:8080", utils.EncryptToString("my-secret"),
+	)
+
+	s.Require().NoError(err)
+
+	configs, err := appconf.NewStore().Configs(s.ctx, appconf.ConfigFilters{DeploymentID: s.depl.ID, DisplayName: s.app.DisplayName})
+
+	s.Require().NoError(err)
+	s.Require().Len(configs, 1)
+	s.Equal("10.0.0.5:8080", configs[0].ComputeAddress)
+	s.Equal("my-secret", configs[0].ComputeSecret)
+
+	// Other editions have no team_compute table, so the query must not read it.
+	config.SetIsStormkitCloud(false)
+
+	configs, err = appconf.NewStore().Configs(s.ctx, appconf.ConfigFilters{DeploymentID: s.depl.ID, DisplayName: s.app.DisplayName})
+
+	s.Require().NoError(err)
+	s.Require().Len(configs, 1)
+	s.Empty(configs[0].ComputeAddress)
+
+	_, err = s.conn.Exec("DELETE FROM team_compute WHERE team_id = $1", s.app.TeamID)
+	s.Require().NoError(err)
 }
 
 // Test_ByDeploymentID_ReservedFiles verifies that files under /_stormkit/ are

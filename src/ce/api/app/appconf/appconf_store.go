@@ -87,6 +87,12 @@ var stmt = &statement{
 				a.display_name,
 				coalesce(u.metadata->>'package', 'free') 			 as subscription_tier,
 				u.user_id							 	 			 as billing_user_id,
+				{{ if cloud }}
+				coalesce(tc.compute_address, '')					 as compute_address,
+				coalesce(tc.compute_secret, '')						 as compute_secret,
+				{{ else }}
+				'' as compute_address, '' as compute_secret,
+				{{ end }}
 				{{ or .columns "'' as cert_value, '' as cert_key, 0 as domain_id, false as analytics_excluded" }}
 			FROM
 				deployments d
@@ -98,6 +104,10 @@ var stmt = &statement{
 				teams t ON t.team_id = a.team_id
 			INNER JOIN
 				users u ON u.user_id = t.user_id
+			{{ if cloud }}
+			LEFT JOIN
+				team_compute tc ON tc.team_id = a.team_id
+			{{ end }}
 			LEFT JOIN
 				deployments_published dp ON d.deployment_id = dp.deployment_id
 			{{ .join }}
@@ -138,7 +148,8 @@ var stmt = &statement{
 			coalesce(d.cert_key, '') as cert_key,
 			d.domain_id, d.analytics_excluded, d.auth_wall_conf, d.auth_conf,
 			(SELECT json_data FROM snippets) as snippets,
-			d.display_name, d.env_name, d.subscription_tier, d.billing_user_id
+			d.display_name, d.env_name, d.subscription_tier, d.billing_user_id,
+			d.compute_address, d.compute_secret
 		FROM deployment d
 	`,
 }
@@ -152,8 +163,11 @@ type Store struct {
 // NewStore returns a store instance.
 func NewStore() *Store {
 	return &Store{
-		Store:         database.NewStore(),
-		selectConfigs: template.Must(template.New("query").Parse(stmt.selectConfigs)),
+		Store: database.NewStore(),
+		selectConfigs: template.Must(template.New("query").Funcs(template.FuncMap{
+			// team_compute exists only on Stormkit Cloud.
+			"cloud": config.IsStormkitCloud,
+		}).Parse(stmt.selectConfigs)),
 	}
 }
 
@@ -331,6 +345,7 @@ func rowsToConfigs(rows *sql.Rows, err error) ([]*Config, error) {
 		var displayName string
 		var envName string
 		var tier string
+		var computeSecret string
 		authwall := authwall.Config{}
 		cnf := &Config{}
 		err := rows.Scan(
@@ -340,11 +355,15 @@ func rowsToConfigs(rows *sql.Rows, err error) ([]*Config, error) {
 			&buildManifest, &buildConfSnapshot, &cnf.UpdatedAt, &buildConf,
 			&cnf.IsPublished, &certVal, &certKey, &cnf.DomainID, &cnf.AnalyticsExcluded,
 			&authwall, &authConf, &cnf.Snippets, &displayName, &envName, &tier,
-			&cnf.BillingUserID,
+			&cnf.BillingUserID, &cnf.ComputeAddress, &computeSecret,
 		)
 
 		if err != nil {
 			return nil, err
+		}
+
+		if computeSecret != "" {
+			cnf.ComputeSecret = utils.DecryptToString(computeSecret)
 		}
 
 		if certKey != "" && certVal != "" {

@@ -567,3 +567,34 @@ func (c *HCloudClient) downloadLink(p downloadParams) error {
 
 	return err
 }
+
+// DownloadLinkTTL is how long a download link stays valid. A compute runner
+// downloads a zip right after receiving its link.
+const DownloadLinkTTL = 15 * time.Minute
+
+// DownloadLink returns a short-lived link to download the zip of a location,
+// and the zip's own location, which the link is keyed by on a compute runner.
+func (c *HCloudClient) DownloadLink(ctx context.Context, location string) (zip string, link string, err error) {
+	if c.s3 == nil {
+		return "", "", errors.New("hcloud storage is not configured")
+	}
+
+	loc, err := c.parse(location)
+
+	if err != nil {
+		return "", "", err
+	}
+
+	presigner := s3.NewPresignClient(c.s3.S3Client, s3.WithPresignExpires(DownloadLinkTTL))
+
+	req, err := presigner.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: utils.Ptr(loc.bucket),
+		Key:    utils.Ptr(loc.key),
+	})
+
+	if err != nil {
+		return "", "", err
+	}
+
+	return fmt.Sprintf("%s:%s/%s", hcloudPrefix, loc.bucket, loc.key), req.URL, nil
+}

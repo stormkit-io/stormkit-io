@@ -81,4 +81,10 @@ type Config struct {
 	// AnalyticsExcluded mirrors the domain's opt-out. Requests served through
 	// this host are still access-logged, but never reach visitor analytics.
 	AnalyticsExcluded bool `json:"analyticsExcluded,omitempty"`
+
+	// ComputeAddress is the private address of the team's machine, when its
+	// apps run there; Stormkit Cloud forwards their requests to it, signed
+	// with ComputeSecret. Neither travels to the machine.
+	ComputeAddress string `json:"-"`
+	ComputeSecret  string `json:"-"`
 }

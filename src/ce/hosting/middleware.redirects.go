@@ -8,6 +8,7 @@ import (
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/redirects"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
@@ -17,7 +18,9 @@ import (
 func WithRedirect(req *RequestContext) (*shttp.Response, error) {
 	conf := req.Host.Config
 
-	if conf == nil || len(conf.Redirects) == 0 {
+	// Stormkit Cloud applied them before forwarding to a compute runner. A
+	// rewrite applied again could move the path a second time.
+	if conf == nil || len(conf.Redirects) == 0 || config.IsCompute() {
 		return nil, nil
 	}
 
