@@ -1,5 +1,26 @@
 # Changelog
 
+## v2026.12.04.1...v2026.12.04.2
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.04.1...v2026.12.04.2)
+
+### 🚀 Enhancements
+
+- Place apps on machines their owner bought ([e9e8c0e](https://github.com/stormkit-io/stormkit-io/commit/e9e8c0e))
+- Allow start commands for apps on machines ([6d76bbf](https://github.com/stormkit-io/stormkit-io/commit/6d76bbf))
+
+### 🩹 Fixes
+
+- Install runtimes on compute runners ([7ec639b](https://github.com/stormkit-io/stormkit-io/commit/7ec639b))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.04.1 ([2f9e011](https://github.com/stormkit-io/stormkit-io/commit/2f9e011))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.11.25.1...v2026.12.04.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.11.25.1...v2026.12.04.1)
