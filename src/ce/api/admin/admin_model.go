@@ -712,9 +712,12 @@ func installDependencies(ctx context.Context) error {
 	if vc.SystemConfig == nil {
 		vc.SystemConfig = defaultSystemConfig()
 
-		// Save the default config so we can see installed packages
-		if err := Store().UpsertConfig(ctx, vc); err != nil {
-			slog.Errorf("error saving default system config: %v", err)
+		// Save the default config so we can see installed packages. Compute
+		// runners have no platform database to save it to.
+		if !config.IsCompute() {
+			if err := Store().UpsertConfig(ctx, vc); err != nil {
+				slog.Errorf("error saving default system config: %v", err)
+			}
 		}
 	}
 

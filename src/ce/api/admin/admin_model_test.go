@@ -101,6 +101,33 @@ func (s *AdminModelSuite) Test_InstallDependencies() {
 	admin.InstallDependencies(ctx)
 }
 
+// Test_InstallDependencies_Compute verifies that a compute runner, which has
+// no platform database, installs the runtimes its environment names.
+func (s *AdminModelSuite) Test_InstallDependencies_Compute() {
+	s.T().Setenv("STORMKIT_COMPUTE", "true")
+	s.T().Setenv("NODE_VERSION", "24")
+
+	ctx := context.Background()
+	runtimes := []string{"node@24", "npm@latest", "npm:yarn@1.22", "npm:pnpm@latest"}
+
+	admin.ResetCache(ctx)
+	defer admin.ResetCache(ctx)
+
+	s.mockService.On("Key", rediscache.KEY_RUNTIMES_STATUS).Return("test-key-compute").Once()
+	s.mockMise.On("InstallMise", ctx).Return(nil).Once()
+
+	for _, runtime := range runtimes {
+		s.mockMise.On("InstallGlobal", ctx, runtime).Return("runtime installed: "+runtime, nil).Once()
+	}
+
+	s.mockMise.On("Prune", ctx, runtimes).Return(nil).Once()
+
+	admin.InstallDependencies(ctx)
+
+	s.mockMise.AssertExpectations(s.T())
+	s.mockService.AssertNotCalled(s.T(), "Broadcast", rediscache.EventInvalidateAdminCache)
+}
+
 func (s *AdminModelSuite) Test_InstallDependencies_WithBackwardsCompatibility() {
 	// This should trigger the backwards compatibility code
 	os.Setenv("NODE_VERSION", "18")

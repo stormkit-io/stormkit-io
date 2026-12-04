@@ -108,6 +108,9 @@ func main() {
 		admin.InstallDependencies(context.Background())
 		bootstrap.FromEnv(context.Background())
 		go admin.StartDiskMaintenance(context.Background())
+	} else if config.IsCompute() {
+		// The runtimes come from the environment's defaults (NODE_VERSION).
+		admin.InstallDependencies(context.Background())
 	}
 
 	// Register redis listeners. A compute runner's Redis is its own.
