@@ -95,8 +95,8 @@ func handler() http.Handler {
 func main() {
 	os.Setenv("STORMKIT_SERVICE_NAME", rediscache.ServiceHosting)
 
-	// A compute runner serves a team's apps on the team's machine, where the
-	// only database is the apps' own.
+	// A compute runner serves apps on a machine a user bought, where the only
+	// database is the apps' own.
 	if config.IsCompute() {
 		database.Disable()
 	}

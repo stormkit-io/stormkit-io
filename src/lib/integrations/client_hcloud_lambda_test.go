@@ -182,6 +182,7 @@ func (s *HCloudSuite) useLambda() (fake, shared *fakeAWS) {
 
 type signFunctionUploadsParams struct {
 	functions *integrations.FunctionHandlers
+	compute   bool
 }
 
 // signFunctionUploads signs the uploads of deployment 7 of app 3, env 5.
@@ -192,6 +193,7 @@ func (s *HCloudSuite) signFunctionUploads(p signFunctionUploadsParams) (*integra
 		DeploymentID: 7,
 		Functions:    p.functions,
 		EnvVars:      map[string]string{"SK_APP_ID": "3"},
+		Compute:      p.compute,
 	})
 }
 
@@ -318,6 +320,25 @@ func (s *HCloudSuite) Test_SignUploads_SelfHosted() {
 	})
 
 	s.ErrorContains(err, "is not an upload of this deployment")
+}
+
+// Test_SignUploads_Compute verifies that on Stormkit Cloud, an app running on
+// a compute machine uploads its functions to the bucket, which the machine
+// downloads them from, instead of publishing them to Lambda.
+func (s *HCloudSuite) Test_SignUploads_Compute() {
+	fake, _ := s.useLambda()
+
+	uploads, err := s.signFunctionUploads(signFunctionUploadsParams{
+		functions: &integrations.FunctionHandlers{Server: "server.mjs:handler"},
+		compute:   true,
+	})
+
+	s.Require().NoError(err)
+	s.Nil(uploads.Functions)
+	s.Contains(uploads.Artifacts, "sk-server.zip")
+	s.Empty(fake.assumed)
+	s.Empty(fake.created)
+	s.Empty(fake.updated)
 }
 
 // Test_SignUploads_NoLambda verifies that without Lambda, functions keep

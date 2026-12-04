@@ -168,7 +168,7 @@ func (r *RequestServer) forwardsToCompute() bool {
 	return !config.IsCompute() && cnf != nil && cnf.ComputeAddress != "" && cnf.ComputeSecret != ""
 }
 
-// forwardToCompute proxies the request to the team's machine, with the host
+// forwardToCompute proxies the request to the app's machine, with the host
 // config and links to the deployment's zips attached and signed. Its logs
 // come back in a header, which is stored and removed.
 func (r *RequestServer) forwardToCompute() *shttp.Response {

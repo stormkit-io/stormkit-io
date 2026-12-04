@@ -111,7 +111,7 @@ func (s *ComputeForwardSuite) get(path string, headers map[string]string) *httpt
 	return w
 }
 
-// Test_Forwards verifies that the request reaches the team's machine with a
+// Test_Forwards verifies that the request reaches the app's machine with a
 // signed config, and that the response comes back with Cloud's custom
 // headers and without the logs, which are stored instead.
 func (s *ComputeForwardSuite) Test_Forwards() {

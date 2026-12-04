@@ -31,6 +31,7 @@ type statement struct {
 	insertOutboundWebhook  string
 	updateOutboundWebhook  string
 	deleteOutboundWebhook  string
+	hasComputeMachine      string
 }
 
 var sqlTemplates = struct {
@@ -208,4 +209,16 @@ var stmt = &statement{
 	deleteOutboundWebhook: fmt.Sprintf(`
 		DELETE FROM %s WHERE app_id = $1 AND wh_id = $2;
 	`, tableOutboundWebhooks),
+
+	// A machine counts only while its owner owns the app's team, the same
+	// rule hosting applies.
+	hasComputeMachine: `
+		SELECT EXISTS (
+			SELECT 1 FROM app_compute ac
+			INNER JOIN compute_machines cm ON cm.machine_id = ac.machine_id
+			INNER JOIN apps a ON a.app_id = ac.app_id
+			INNER JOIN teams t ON t.team_id = a.team_id AND t.user_id = cm.user_id
+			WHERE ac.app_id = $1
+		)
+	`,
 }

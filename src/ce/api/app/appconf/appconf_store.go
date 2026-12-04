@@ -88,8 +88,8 @@ var stmt = &statement{
 				coalesce(u.metadata->>'package', 'free') 			 as subscription_tier,
 				u.user_id							 	 			 as billing_user_id,
 				{{ if cloud }}
-				coalesce(tc.compute_address, '')					 as compute_address,
-				coalesce(tc.compute_secret, '')						 as compute_secret,
+				coalesce(cm.machine_address, '')					 as compute_address,
+				coalesce(cm.machine_secret, '')						 as compute_secret,
 				{{ else }}
 				'' as compute_address, '' as compute_secret,
 				{{ end }}
@@ -106,7 +106,9 @@ var stmt = &statement{
 				users u ON u.user_id = t.user_id
 			{{ if cloud }}
 			LEFT JOIN
-				team_compute tc ON tc.team_id = a.team_id
+				app_compute ac ON ac.app_id = a.app_id
+			LEFT JOIN
+				compute_machines cm ON cm.machine_id = ac.machine_id AND cm.user_id = t.user_id
 			{{ end }}
 			LEFT JOIN
 				deployments_published dp ON d.deployment_id = dp.deployment_id
@@ -165,7 +167,7 @@ func NewStore() *Store {
 	return &Store{
 		Store: database.NewStore(),
 		selectConfigs: template.Must(template.New("query").Funcs(template.FuncMap{
-			// team_compute exists only on Stormkit Cloud.
+			// Compute machines exist only on Stormkit Cloud.
 			"cloud": config.IsStormkitCloud,
 		}).Parse(stmt.selectConfigs)),
 	}

@@ -148,6 +148,26 @@ func (s *Store) DeletedApps(ctx context.Context, olderThanDays, limit int) ([]*A
 	return apps, rows.Err()
 }
 
+// HasComputeMachine reports whether the app runs on a machine its team's
+// owner bought. Only Stormkit Cloud has such machines.
+func (s *Store) HasComputeMachine(ctx context.Context, appID types.ID) (bool, error) {
+	if !config.IsStormkitCloud() {
+		return false, nil
+	}
+
+	var exists bool
+
+	row, err := s.QueryRow(ctx, stmt.hasComputeMachine, appID)
+
+	if err != nil {
+		return false, err
+	}
+
+	err = row.Scan(&exists)
+
+	return exists, err
+}
+
 // MarkAsDeleted marks an app as deleted and updates related
 // tables (such as unverifying domains and marking envs as deleted).
 // It does not remove the application completely from the database.
