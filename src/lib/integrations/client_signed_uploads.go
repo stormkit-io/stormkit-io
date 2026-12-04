@@ -117,6 +117,11 @@ type SignUploadsParams struct {
 	// EnvVars are set on them when they are created.
 	Functions *FunctionHandlers
 	EnvVars   map[string]string
+
+	// Compute is set when the deployment's app runs on a compute machine.
+	// Its functions are uploaded with the rest of the deployment, never
+	// published to Lambda.
+	Compute bool
 }
 
 // SignsUploads implements UploadSigner. Builds that publish functions to
@@ -153,7 +158,7 @@ func (c *HCloudClient) SignsUploads() bool {
 func (c *HCloudClient) SignUploads(ctx context.Context, p SignUploadsParams) (*SignedUploads, error) {
 	uploads, err := c.s3.signUploads(ctx, signUploadsParams{bucket: c.bucket, deployment: p})
 
-	if err != nil || !c.publishesToLambda() {
+	if err != nil || !c.publishesToLambda() || p.Compute {
 		return uploads, err
 	}
 

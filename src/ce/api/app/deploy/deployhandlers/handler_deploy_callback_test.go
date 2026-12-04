@@ -407,6 +407,32 @@ func (s *HandlerDeployCallbackSuite) Test_SignUploads_Running() {
 	s.Equal(fmt.Sprintf("%d/%d/sk-client.zip", app.ID, depl.ID), uploads.Artifacts["sk-client.zip"].Fields["key"])
 }
 
+// Test_SignUploads_Compute verifies that on Stormkit Cloud, an app running on
+// a compute machine gets forms for all of its zips and no credentials to
+// publish functions.
+func (s *HandlerDeployCallbackSuite) Test_SignUploads_Compute() {
+	defer s.useHCloud()()
+
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	usr := s.MockUser()
+	app := s.MockApp(usr)
+	env := s.MockEnv(app)
+	depl := s.MockDeployment(env)
+
+	s.MockComputeMachine(usr, app)
+
+	response := s.signUploads(usr, depl)
+	s.Require().Equal(http.StatusOK, response.Code)
+
+	uploads := integrations.SignedUploads{}
+	s.Require().NoError(json.Unmarshal([]byte(response.String()), &uploads))
+
+	s.Len(uploads.Artifacts, 4)
+	s.Nil(uploads.Functions)
+}
+
 // Test_SignUploads_AfterExit verifies that once an attempt reported its exit,
 // no more links are signed for it, even while its status checks run.
 func (s *HandlerDeployCallbackSuite) Test_SignUploads_AfterExit() {

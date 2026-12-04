@@ -156,18 +156,13 @@ func (s *appconfSuite) Test_ByDeploymentID() {
 	}, appconf.SnippetsHTML(configs[0].Snippets))
 }
 
-// Test_ByDeploymentID_Compute verifies that a team running on its own
-// machine gets the machine's address and the decrypted secret.
+// Test_ByDeploymentID_Compute verifies that an app placed on a machine gets
+// the machine's address and the decrypted secret.
 func (s *appconfSuite) Test_ByDeploymentID_Compute() {
 	config.SetIsStormkitCloud(true)
 	defer config.SetIsStormkitCloud(false)
 
-	_, err := s.conn.Exec(
-		"INSERT INTO team_compute (team_id, compute_address, compute_secret) VALUES ($1, $2, $3)",
-		s.app.TeamID, "10.0.0.5:8080", utils.EncryptToString("my-secret"),
-	)
-
-	s.Require().NoError(err)
+	machine := s.MockComputeMachine(s.user, s.app)
 
 	configs, err := appconf.NewStore().Configs(s.ctx, appconf.ConfigFilters{DeploymentID: s.depl.ID, DisplayName: s.app.DisplayName})
 
@@ -176,7 +171,7 @@ func (s *appconfSuite) Test_ByDeploymentID_Compute() {
 	s.Equal("10.0.0.5:8080", configs[0].ComputeAddress)
 	s.Equal("my-secret", configs[0].ComputeSecret)
 
-	// Other editions have no team_compute table, so the query must not read it.
+	// Other editions have no compute tables, so the query must not read them.
 	config.SetIsStormkitCloud(false)
 
 	configs, err = appconf.NewStore().Configs(s.ctx, appconf.ConfigFilters{DeploymentID: s.depl.ID, DisplayName: s.app.DisplayName})
@@ -185,7 +180,26 @@ func (s *appconfSuite) Test_ByDeploymentID_Compute() {
 	s.Require().Len(configs, 1)
 	s.Empty(configs[0].ComputeAddress)
 
-	_, err = s.conn.Exec("DELETE FROM team_compute WHERE team_id = $1", s.app.TeamID)
+	_, err = s.conn.Exec("DELETE FROM compute_machines WHERE machine_id = $1", machine.ID)
+	s.Require().NoError(err)
+}
+
+// Test_ByDeploymentID_Compute_OtherOwner verifies that a machine of someone
+// other than the team's owner is ignored, so an app never runs on a machine
+// its owner does not pay for.
+func (s *appconfSuite) Test_ByDeploymentID_Compute_OtherOwner() {
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	machine := s.MockComputeMachine(s.MockUser(), s.app)
+
+	configs, err := appconf.NewStore().Configs(s.ctx, appconf.ConfigFilters{DeploymentID: s.depl.ID, DisplayName: s.app.DisplayName})
+
+	s.Require().NoError(err)
+	s.Require().Len(configs, 1)
+	s.Empty(configs[0].ComputeAddress)
+
+	_, err = s.conn.Exec("DELETE FROM compute_machines WHERE machine_id = $1", machine.ID)
 	s.Require().NoError(err)
 }
 
