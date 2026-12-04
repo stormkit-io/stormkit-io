@@ -1,5 +1,29 @@
 # Changelog
 
+## v2026.11.25.1...v2026.12.04.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.11.25.1...v2026.12.04.1)
+
+### 🚀 Enhancements
+
+- Run hosting in compute mode ([1b2f3e4](https://github.com/stormkit-io/stormkit-io/commit/1b2f3e4))
+- Forward compute teams to their machine ([a4df439](https://github.com/stormkit-io/stormkit-io/commit/a4df439))
+
+### 🩹 Fixes
+
+- Run cloud server code on lambda only ([9269623](https://github.com/stormkit-io/stormkit-io/commit/9269623))
+- Ignore non-plan subscriptions in webhook ([2dd7a91](https://github.com/stormkit-io/stormkit-io/commit/2dd7a91))
+- Cap html decompression for snippets ([340baa8](https://github.com/stormkit-io/stormkit-io/commit/340baa8))
+- Query admin config outside compute mode ([d24c0af](https://github.com/stormkit-io/stormkit-io/commit/d24c0af))
+
+### 🏡 Chore
+
+- Update changelog for v2026.11.25.1 ([37a9221](https://github.com/stormkit-io/stormkit-io/commit/37a9221))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.11.23.1...v2026.11.25.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.11.23.1...v2026.11.25.1)
