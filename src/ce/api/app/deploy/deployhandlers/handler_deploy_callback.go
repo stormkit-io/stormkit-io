@@ -10,7 +10,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/admin"
-	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/deploy"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/deploy/deployhooks"
@@ -206,7 +205,7 @@ func SignUploads(req *shttp.RequestContext, data deployCallbackRequest) *shttp.R
 		})
 	}
 
-	compute, err := app.NewStore().HasComputeMachine(req.Context(), d.AppID)
+	compute, err := buildconf.NewStore().HasComputeMachine(req.Context(), d.AppID)
 
 	if err != nil {
 		return shttp.Error(err)

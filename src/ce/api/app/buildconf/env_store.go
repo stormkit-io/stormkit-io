@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"text/template"
 
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/database"
 	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
@@ -33,6 +34,26 @@ func NewStore() *Store {
 		Store:             database.NewStore(),
 		markAsDeletedTmpl: markAsDeletedTmpl,
 	}
+}
+
+// HasComputeMachine reports whether the app runs on a machine its team's
+// owner bought. Only Stormkit Cloud has such machines.
+func (s *Store) HasComputeMachine(ctx context.Context, appID types.ID) (bool, error) {
+	if !config.IsStormkitCloud() {
+		return false, nil
+	}
+
+	var exists bool
+
+	row, err := s.QueryRow(ctx, stmt.hasComputeMachine, appID)
+
+	if err != nil {
+		return false, err
+	}
+
+	err = row.Scan(&exists)
+
+	return exists, err
 }
 
 // Insert inserts a new configuration for the app.

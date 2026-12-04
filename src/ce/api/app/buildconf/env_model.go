@@ -541,7 +541,7 @@ func Validate(env *Env) []string {
 	if env.Data != nil {
 		errors = append(errors, ValidateWatchPaths(env.Data.WatchPaths)...)
 
-		if env.Data.ServerCmd != "" && config.IsStormkitCloud() {
+		if env.Data.ServerCmd != "" && config.IsStormkitCloud() && !runsOnComputeMachine(env.AppID) {
 			errors = append(errors, "Server commands are only supported on self-hosted Stormkit")
 		}
 	}
@@ -594,4 +594,17 @@ func ValidateWatchPaths(paths []string) []string {
 	}
 
 	return errors
+}
+
+// runsOnComputeMachine reports whether the app runs on a compute machine,
+// where start commands are allowed on Stormkit Cloud. A failed lookup counts
+// as no.
+func runsOnComputeMachine(appID types.ID) bool {
+	ok, err := NewStore().HasComputeMachine(context.Background(), appID)
+
+	if err != nil {
+		slog.Errorf("error while checking the compute machine of app %d: %v", appID, err)
+	}
+
+	return ok && err == nil
 }
