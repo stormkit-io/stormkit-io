@@ -1,7 +1,9 @@
 package buildconf_test
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
@@ -75,6 +77,55 @@ func (s *EnvModelSuite) Test_Config_Validation_ServerCmdOnCloud() {
 	s.Equal([]string{
 		"Server commands are only supported on self-hosted Stormkit",
 	}, buildconf.Validate(env))
+}
+
+// Test_Config_Validation_ServerCmdOnComputeMachine verifies that on Stormkit
+// Cloud, a server command is accepted for an app placed on a machine of its
+// team's owner.
+func (s *EnvModelSuite) Test_Config_Validation_ServerCmdOnComputeMachine() {
+	usr := s.MockUser()
+	app := s.MockApp(usr)
+
+	s.MockComputeMachine(usr, app)
+
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	s.Nil(buildconf.Validate(&buildconf.Env{
+		AppID:  app.ID,
+		Name:   "production",
+		Branch: "main",
+		Data:   &buildconf.BuildConf{ServerCmd: "node server.js"},
+	}))
+}
+
+// Test_HasComputeMachine verifies that only an app placed on a machine of its
+// team's owner is reported, and only on Stormkit Cloud, the one edition with
+// compute tables.
+func (s *EnvModelSuite) Test_HasComputeMachine() {
+	usr := s.MockUser()
+	onMachine := s.MockApp(usr)
+	otherOwner := s.MockApp(usr)
+	notPlaced := s.MockApp(usr)
+
+	s.MockComputeMachine(usr, onMachine)
+	s.MockComputeMachine(s.MockUser(), otherOwner)
+
+	store := buildconf.NewStore()
+	ctx := context.Background()
+
+	has, err := store.HasComputeMachine(ctx, onMachine.ID)
+	s.NoError(err)
+	s.False(has)
+
+	config.SetIsStormkitCloud(true)
+	defer config.SetIsStormkitCloud(false)
+
+	for appID, expected := range map[types.ID]bool{onMachine.ID: true, otherOwner.ID: false, notPlaced.ID: false} {
+		has, err := store.HasComputeMachine(ctx, appID)
+		s.NoError(err)
+		s.Equal(expected, has, appID)
+	}
 }
 
 func (s *EnvModelSuite) Test_JSON_MasksEnvVars() {

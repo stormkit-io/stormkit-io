@@ -2,8 +2,6 @@ package app_test
 
 import (
 	"context"
-	"github.com/stormkit-io/stormkit-io/src/lib/config"
-	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
@@ -29,35 +27,6 @@ func (s *AppStoreSuite) BeforeTest(suiteName, _ string) {
 
 func (s *AppStoreSuite) AfterTest(_, _ string) {
 	s.conn.CloseTx()
-}
-
-// Test_HasComputeMachine verifies that only an app placed on a machine of its
-// team's owner is reported, and only on Stormkit Cloud, the one edition with
-// compute tables.
-func (s *AppStoreSuite) Test_HasComputeMachine() {
-	usr := s.MockUser()
-	onMachine := s.MockApp(usr)
-	otherOwner := s.MockApp(usr)
-	notPlaced := s.MockApp(usr)
-
-	s.MockComputeMachine(usr, onMachine)
-	s.MockComputeMachine(s.MockUser(), otherOwner)
-
-	store := app.NewStore()
-	ctx := context.Background()
-
-	has, err := store.HasComputeMachine(ctx, onMachine.ID)
-	s.NoError(err)
-	s.False(has)
-
-	config.SetIsStormkitCloud(true)
-	defer config.SetIsStormkitCloud(false)
-
-	for appID, expected := range map[types.ID]bool{onMachine.ID: true, otherOwner.ID: false, notPlaced.ID: false} {
-		has, err := store.HasComputeMachine(ctx, appID)
-		s.NoError(err)
-		s.Equal(expected, has, appID)
-	}
 }
 
 func (s *AppStoreSuite) Test_AppByEnvID() {
