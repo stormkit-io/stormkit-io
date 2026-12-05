@@ -1,5 +1,21 @@
 # Changelog
 
+## v2026.12.04.2...v2026.12.05.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.04.2...v2026.12.05.1)
+
+### 🚀 Enhancements
+
+- Register compute machines as admin ([757e822](https://github.com/stormkit-io/stormkit-io/commit/757e822))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.04.2 ([a4e235b](https://github.com/stormkit-io/stormkit-io/commit/a4e235b))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.04.1...v2026.12.04.2
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.04.1...v2026.12.04.2)
