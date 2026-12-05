@@ -70,6 +70,7 @@ func (s *ServicesSuite) Test_Services_Cloud() {
 		"GET:/admin/system/settings",
 		"GET:/admin/users/pending",
 		"GET:/admin/users/sign-up-mode",
+		"POST:/admin/cloud/compute/machines",
 		"POST:/admin/cloud/impersonate",
 		"POST:/admin/domains",
 		"POST:/admin/git/configure",
