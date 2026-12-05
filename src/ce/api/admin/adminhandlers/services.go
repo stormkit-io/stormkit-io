@@ -59,7 +59,8 @@ func Services(r *shttp.Router) *shttp.Service {
 		s.NewEndpoint("/admin/cloud").
 			Handler(shttp.MethodPost, "/impersonate", user.WithAdmin(handlerImpersonate)).
 			Handler(shttp.MethodGet, "/app", user.WithAdmin(handlerAdminAppGet)).
-			Handler(shttp.MethodDelete, "/app", user.WithAdmin(handlerAdminAppDelete))
+			Handler(shttp.MethodDelete, "/app", user.WithAdmin(handlerAdminAppDelete)).
+			Handler(shttp.MethodPost, "/compute/machines", user.WithAdmin(handlerAdminComputeMachineCreate))
 	}
 
 	return s
