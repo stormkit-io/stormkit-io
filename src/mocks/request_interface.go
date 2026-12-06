@@ -38,6 +38,26 @@ func (_m *RequestInterface) DialAddr(addr string) shttp.RequestInterface {
 	return r0
 }
 
+// DialTimeout provides a mock function with given fields: timeout
+func (_m *RequestInterface) DialTimeout(timeout time.Duration) shttp.RequestInterface {
+	ret := _m.Called(timeout)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DialTimeout")
+	}
+
+	var r0 shttp.RequestInterface
+	if rf, ok := ret.Get(0).(func(time.Duration) shttp.RequestInterface); ok {
+		r0 = rf(timeout)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(shttp.RequestInterface)
+		}
+	}
+
+	return r0
+}
+
 // Do provides a mock function with no fields
 func (_m *RequestInterface) Do() (*shttp.HTTPResponse, error) {
 	ret := _m.Called()

@@ -18,6 +18,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/integrations"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
+	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
@@ -44,7 +45,17 @@ const maxComputeSignatureAge = 5 * time.Minute
 // newest logs are kept.
 const maxLogsHeaderBytes = 64 << 10
 
+// computeDialTimeout bounds connecting to a machine. Machines sit on the
+// same private network as Cloud hosting, so a healthy one answers at once; an
+// unreachable one would otherwise hold the visitor for the default 30 seconds.
+const computeDialTimeout = 3 * time.Second
+
 var errComputeSignature = errors.New("invalid compute signature")
+
+// errComputeUnreachable is what visitors see when the app's machine cannot be
+// reached. The underlying error names the machine's private address, so it
+// is logged instead.
+var errComputeUnreachable = errors.New("The server running this app is not reachable. Please try again shortly.")
 
 // ComputeConfig is what Stormkit Cloud attaches to a forwarded request.
 type ComputeConfig struct {
@@ -218,11 +229,17 @@ func (r *RequestServer) forwardToCompute() *shttp.Response {
 	res := shttp.Proxy(r.req.RequestContext, shttp.ProxyArgs{
 		Target:          "http://" + r.req.Host.Name + r.req.URL().RequestURI(),
 		DialAddr:        cnf.ComputeAddress,
+		DialTimeout:     computeDialTimeout,
 		FollowRedirects: utils.Ptr(false),
 	})
 
 	if res.Error != nil {
-		return r.Error(res.Error)
+		slog.Errorf("cannot reach the compute machine of app %d: %v", cnf.AppID, res.Error)
+
+		res = r.Error(errComputeUnreachable)
+		res.Status = http.StatusBadGateway
+
+		return res
 	}
 
 	r.logs = readLogsHeader(res.Headers)
