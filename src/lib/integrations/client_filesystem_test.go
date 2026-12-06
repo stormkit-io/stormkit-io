@@ -177,6 +177,36 @@ func (s *FilesysSuite) Test_GetFile() {
 	s.Equal("text/html; charset=utf-8", file.ContentType)
 }
 
+// Test_GetFile_RefusesEscaping verifies that a deployment only ever serves its
+// own files: no ".." and no symlinks leading outside, while symlinks that stay
+// inside keep working.
+func (s *FilesysSuite) Test_GetFile_RefusesEscaping() {
+	client := integrations.Filesys()
+	clientDir := path.Join(s.tmpdir, "client")
+	location := fmt.Sprintf("local:%s", clientDir)
+
+	s.Require().NoError(os.WriteFile(path.Join(s.tmpdir, "secret.txt"), []byte("secret"), 0664))
+	s.Require().NoError(os.Symlink("/etc/hosts", path.Join(clientDir, "hosts.txt")))
+	s.Require().NoError(os.Symlink("index.html", path.Join(clientDir, "inside.html")))
+
+	s.Require().NoError(os.Symlink("../secret.txt", path.Join(clientDir, "secret.txt")))
+
+	for _, name := range []string{"/../secret.txt", "/./index.html", "/hosts.txt", "/secret.txt"} {
+		result, err := client.GetFile(integrations.GetFileArgs{Location: location, FileName: name})
+
+		s.NoError(err, name)
+		s.Nil(result, name)
+	}
+
+	for _, name := range []string{"/index.html", "/inside.html"} {
+		result, err := client.GetFile(integrations.GetFileArgs{Location: location, FileName: name})
+
+		s.NoError(err, name)
+		s.Require().NotNil(result, name)
+		s.Equal("Hello world", string(result.Content), name)
+	}
+}
+
 // Test_GetFile_ServesFromMemory proves the read happens once per file rather
 // than once per request. Deleting the file between calls is the check: if the
 // second call still answers, it never touched the disk.

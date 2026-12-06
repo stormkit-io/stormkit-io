@@ -265,6 +265,82 @@ func (s *HandlerForwardSuite) Test_ServeStatic_Success() {
 	s.Equal("Hello-World", res.Headers.Get("x-message"))
 }
 
+// staticHost returns a host whose deployment lists /blog/index.html.
+func (s *HandlerForwardSuite) staticHost() *hosting.Host {
+	return &hosting.Host{
+		Name: "www.stormkit.io",
+		Request: &shttp.RequestContext{
+			Request: &http.Request{},
+		},
+		Config: &appconf.Config{
+			DeploymentID:    types.ID(1),
+			EnvID:           types.ID(1),
+			StorageLocation: "local:/deployments/deployment-1",
+			StaticFiles: appconf.StaticFileConfig{
+				"/blog/index.html": &appconf.StaticFile{FileName: "/blog/index.html"},
+			},
+		},
+	}
+}
+
+// Test_ServeStatic_RepeatedSlashes verifies that a directory index is still
+// found when the request path repeats a slash.
+func (s *HandlerForwardSuite) Test_ServeStatic_RepeatedSlashes() {
+	s.mockClient.On("GetFile", integrations.GetFileArgs{
+		Location:     "local:/deployments/deployment-1",
+		FileName:     "/blog/index.html",
+		DeploymentID: types.ID(1),
+	}).Return(&integrations.GetFileResult{Content: []byte("Hello world")}, nil)
+
+	res := hosting.HandlerForward(s.newRequest(s.staticHost(), "/blog//"))
+
+	s.Equal(http.StatusOK, res.Status)
+	s.Equal([]byte("Hello world"), res.Data)
+}
+
+// Test_ServeStatic_MissingFromStorage verifies that a listed file storage does
+// not serve, such as a symlink leading outside the deployment, is a 404 and
+// not an empty page.
+func (s *HandlerForwardSuite) Test_ServeStatic_MissingFromStorage() {
+	s.mockClient.On("GetFile", integrations.GetFileArgs{
+		Location:     "local:/deployments/deployment-1",
+		FileName:     "/blog/index.html",
+		DeploymentID: types.ID(1),
+	}).Return(nil, nil)
+
+	res := hosting.HandlerForward(s.newRequest(s.staticHost(), "/blog"))
+
+	s.Equal(http.StatusNotFound, res.Status)
+	s.NotEmpty(res.Data)
+}
+
+// Test_ServeStatic_DotSegments verifies that request paths are matched as
+// written: one with "." or ".." segments is never resolved into a file name.
+func (s *HandlerForwardSuite) Test_ServeStatic_DotSegments() {
+	host := &hosting.Host{
+		Name: "www.stormkit.io",
+		Request: &shttp.RequestContext{
+			Request: &http.Request{},
+		},
+		Config: &appconf.Config{
+			DeploymentID:    types.ID(1),
+			EnvID:           types.ID(1),
+			StorageLocation: "local:/deployments/deployment-1",
+			StaticFiles: appconf.StaticFileConfig{
+				"/blog/index.html": &appconf.StaticFile{FileName: "/blog/index.html"},
+			},
+		},
+	}
+
+	for _, requestPath := range []string{"/blog/x/..", "/blog/.", "/x/../blog"} {
+		res := hosting.HandlerForward(s.newRequest(host, requestPath))
+
+		s.Equal(http.StatusNotFound, res.Status, requestPath)
+	}
+
+	s.mockClient.AssertNotCalled(s.T(), "GetFile", mock.Anything)
+}
+
 func (s *HandlerForwardSuite) Test_ServeDynamic_ServerCmd() {
 	host := &hosting.Host{
 		Name: "www.stormkit.io",

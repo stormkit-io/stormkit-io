@@ -1,7 +1,9 @@
 package integrations
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 	"go.uber.org/zap"
 )
 
@@ -180,38 +183,34 @@ func (zm *ZipManager) GetFile(args GetFileArgs) (*GetFileResult, error) {
 	// deployment folder still triggers the re-download it always did.
 	cacheKey := did + ":" + args.FileName
 
-	if file, ok := zm.files.get(cacheKey); ok {
-		return file, nil
+	if cached, ok := zm.files.get(cacheKey); ok {
+		return cached, nil
 	}
 
-	filePath := filepath.Join(location, args.FileName)
+	// Read without resolving anything outside the deployment: see
+	// file.ReadFileLiteral. A missing or refused file counts as missing.
+	data, stat, err := file.ReadFileLiteral(location, args.FileName)
 
-	// Defense in depth: reject paths that escape the deployment directory.
-	rel, err := filepath.Rel(location, filePath)
-
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, fmt.Errorf("file path %q escapes deployment directory", args.FileName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
 
-	data, err := os.ReadFile(filePath)
+	if errors.Is(err, file.ErrUnsafePath) {
+		slog.Infof("refusing to read %q below %q: %s", args.FileName, location, err.Error())
+		return nil, nil
+	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot read %q: %w", args.FileName, err)
 	}
 
-	stat, err := os.Stat(filePath)
-
-	if err != nil {
-		return nil, err
-	}
-
-	file := &GetFileResult{
+	result := &GetFileResult{
 		Content:     data,
-		ContentType: DetectContentType(filePath, data),
+		ContentType: DetectContentType(args.FileName, data),
 		Size:        stat.Size(),
 	}
 
-	zm.files.put(cacheKey, file)
+	zm.files.put(cacheKey, result)
 
-	return file, nil
+	return result, nil
 }

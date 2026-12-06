@@ -258,7 +258,7 @@ func (c *HCloudClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
 		return nil, err
 	}
 
-	return c.disk.getFile(path.Join(dir, loc.inner, args.FileName))
+	return c.disk.getFile(dir, loc.inner, args.FileName)
 }
 
 // Invoke runs a function from its extracted copy on this server.

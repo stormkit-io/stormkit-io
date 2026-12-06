@@ -12,6 +12,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/ce/api/router"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 	"go.uber.org/zap"
 )
 
@@ -159,6 +160,10 @@ func uiHandler() http.Handler {
 	uiService.NewEndpoint("/").CatchAll(func(rc *shttp.RequestContext) *shttp.Response {
 		relFileName := rc.URL().Path
 
+		if file.HasDotSegments(relFileName) || strings.ContainsRune(relFileName, 0) {
+			return shttp.NotFound()
+		}
+
 		if relFileName == "/" {
 			relFileName = "index.html"
 		}
@@ -166,12 +171,12 @@ func uiHandler() http.Handler {
 		absFileName := path.Join(uiBasePath, relFileName)
 		headers := make(http.Header)
 
-		file, err := os.Open(absFileName)
+		f, err := os.Open(absFileName)
 
 		// Fallback to index.html
 		if err != nil && errors.Is(err, os.ErrNotExist) {
 			absFileName = path.Join(uiBasePath, "index.html")
-			file, err = os.Open(absFileName)
+			f, err = os.Open(absFileName)
 
 			if err != nil && errors.Is(err, os.ErrNotExist) {
 				return shttp.NotFound()
@@ -192,12 +197,12 @@ func uiHandler() http.Handler {
 			Status:  http.StatusOK,
 			Headers: headers,
 			BeforeClose: func() {
-				if err := file.Close(); err != nil {
+				if err := f.Close(); err != nil {
 					slog.Errorf("error while closing file: %s", err.Error())
 				}
 			},
 			ServeContent: &shttp.ServeContent{
-				Content: file,
+				Content: f,
 				Name:    path.Base(absFileName),
 				ModTime: fileInfo.ModTime(),
 			},

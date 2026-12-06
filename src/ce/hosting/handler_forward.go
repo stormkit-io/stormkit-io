@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 	"go.uber.org/zap"
 	"gopkg.in/guregu/null.v3"
 )
@@ -355,7 +357,9 @@ func (r *RequestServer) FileMeta() *FileMeta {
 // staticFile resolves a request path against the deployment's file manifest,
 // trying the path itself, its .html form, and its directory index in turn.
 func (r *RequestServer) staticFile(requestPath string) *FileMeta {
-	if len(r.req.Host.Config.StaticFiles) == 0 {
+	// A request path with "." or ".." segments is never resolved into another
+	// file's name. Without them, path.Join below only collapses slashes.
+	if len(r.req.Host.Config.StaticFiles) == 0 || file.HasDotSegments(requestPath) {
 		return nil
 	}
 
@@ -480,6 +484,10 @@ func (r *RequestServer) Static() *shttp.Response {
 	var err error
 
 	content, err = r.fileContent(headers)
+
+	if errors.Is(err, errFileMissing) {
+		return r.NotFound()
+	}
 
 	if err != nil {
 		return r.Error(err)
@@ -740,6 +748,11 @@ func (r *RequestServer) NotFound() *shttp.Response {
 	return r.res
 }
 
+// errFileMissing is returned by fileContent when the manifest lists a file
+// that storage does not serve, such as one refused for leading outside the
+// deployment.
+var errFileMissing = errors.New("file missing from storage")
+
 func (r *RequestServer) fileContent(headers http.Header) ([]byte, error) {
 	// A converted page was built in memory and has no stored file behind it.
 	if r.fileMeta.Body != nil {
@@ -766,7 +779,7 @@ func (r *RequestServer) fileContent(headers http.Header) ([]byte, error) {
 	}
 
 	if file == nil {
-		return nil, nil
+		return nil, errFileMissing
 	}
 
 	if shouldOptimize {

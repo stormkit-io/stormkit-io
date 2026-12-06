@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 )
 
 // MarkdownContentType is what a markdown representation is served as. RFC 7763
@@ -202,6 +203,11 @@ type markdownTwinParams struct {
 // deployment contains /docs/foo.md (or /docs/foo/index.md).
 func markdownTwin(p markdownTwinParams) string {
 	clean := strings.ToLower(p.RequestPath)
+
+	if file.HasDotSegments(clean) {
+		return ""
+	}
+
 	ext := path.Ext(clean)
 
 	// Assets carry an extension of their own and can never have a twin. They are

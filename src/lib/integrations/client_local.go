@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
-	"os"
 	"path"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils/sys"
 )
 
@@ -64,20 +66,36 @@ func newLocalDisk() *localDisk {
 	return &localDisk{files: newFileCache().configure()}
 }
 
-// getFile returns the file at filePath, or nil when there is none.
+// getFile returns the file named by names, joined with "/", below dir, or nil
+// when there is none. A name with "." or ".." segments, or one that leads
+// outside dir through a symlink, counts as missing: a deployment only serves
+// its own files. Symlinks that stay inside dir are followed.
 //
 // Content already in memory is returned without touching the disk. Callers
 // share the stored value and MUST NOT modify its content.
-func (d *localDisk) getFile(filePath string) (*GetFileResult, error) {
-	// Keyed on the resolved path: it is unique, and it starts with the
-	// deployment directory, so deleting a deployment drops its entries.
-	if file, ok := d.files.get(filePath); ok {
-		return file, nil
+func (d *localDisk) getFile(dir string, names ...string) (*GetFileResult, error) {
+	name := strings.Join(names, "/")
+
+	if _, err := file.LiteralPath(name); err != nil {
+		return nil, nil
 	}
 
-	stat, err := os.Stat(filePath)
+	// Keyed on the full path: it is unique, and it starts with the deployment
+	// directory, so deleting a deployment drops its entries.
+	key := dir + "/" + name
 
-	if os.IsNotExist(err) {
+	if cached, ok := d.files.get(key); ok {
+		return cached, nil
+	}
+
+	data, info, err := file.ReadFileLiteral(dir, name)
+
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if errors.Is(err, file.ErrUnsafePath) {
+		slog.Infof("refusing to read %q below %q: %s", name, dir, err.Error())
 		return nil, nil
 	}
 
@@ -85,19 +103,13 @@ func (d *localDisk) getFile(filePath string) (*GetFileResult, error) {
 		return nil, err
 	}
 
-	data, err := os.ReadFile(filePath)
-
-	if err != nil {
-		return nil, err
-	}
-
 	result := &GetFileResult{
-		ContentType: DetectContentType(filePath, data),
-		Size:        stat.Size(),
+		ContentType: DetectContentType(name, data),
+		Size:        info.Size(),
 		Content:     data,
 	}
 
-	d.files.put(filePath, result)
+	d.files.put(key, result)
 
 	return result, nil
 }

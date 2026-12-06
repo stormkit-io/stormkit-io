@@ -123,7 +123,7 @@ func (s *ZipManagerSuite) Test_Download_NotFound() {
 		DeploymentID: types.ID(10),
 	})
 
-	s.Error(err)
+	s.NoError(err)
 	s.Nil(file)
 }
 
@@ -146,7 +146,8 @@ func (s *ZipManagerSuite) Test_PathTraversal_Rejected() {
 		FileName:     "../../../etc/passwd",
 		DeploymentID: types.ID(10),
 	})
-	s.Error(err)
+
+	s.NoError(err)
 	s.Nil(f)
 }
 

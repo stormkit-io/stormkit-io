@@ -78,7 +78,21 @@ func (c *FilesysClient) DeleteArtifacts(ctx context.Context, args DeleteArtifact
 // Content already in memory is returned without touching the disk. Callers
 // share the stored value and MUST NOT modify its content.
 func (c *FilesysClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
-	return c.disk.getFile(path.Join(strings.TrimPrefix(args.Location, "local:"), args.FileName))
+	location := strings.TrimPrefix(args.Location, "local:")
+
+	// A location without a file name points at the file itself, such as the
+	// migrations zip.
+	if args.FileName == "" {
+		i := strings.LastIndex(location, "/")
+
+		if i <= 0 {
+			return nil, nil
+		}
+
+		return c.disk.getFile(location[:i], location[i+1:])
+	}
+
+	return c.disk.getFile(location, args.FileName)
 }
 
 // Upload a file to the file system. Use the DistDir argument to specify
