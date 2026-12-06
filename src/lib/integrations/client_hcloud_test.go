@@ -274,6 +274,12 @@ func (s *HCloudSuite) client() *integrations.HCloudClient {
 	return client
 }
 
+// routed returns the suite's client behind the router, which sends
+// deployments stored before the switch to their own client.
+func (s *HCloudSuite) routed() integrations.ClientInterface {
+	return integrations.NewRouter(s.client())
+}
+
 // upload uploads the suite's zips as deployment 7 of app 3.
 func (s *HCloudSuite) upload() *integrations.UploadResult {
 	result, err := s.client().Upload(integrations.UploadArgs{
@@ -455,7 +461,7 @@ func (s *HCloudSuite) Test_Invoke_ServerCmd() {
 	})
 
 	location := s.upload().Server.Location
-	pm := integrations.Filesys().ProcessManager()
+	pm := integrations.Processes()
 
 	defer pm.KillAll()
 
@@ -622,14 +628,14 @@ func (s *HCloudSuite) Test_Upload_KeepsAWSClient() {
 func (s *HCloudSuite) Test_GetFile_LegacyAWS() {
 	s.awsClient("from aws")
 
-	file, err := s.client().GetFile(integrations.GetFileArgs{Location: "aws:aws-bucket/1/2/robots.txt"})
+	file, err := s.routed().GetFile(integrations.GetFileArgs{Location: "aws:aws-bucket/1/2/robots.txt"})
 	s.NoError(err)
 	s.Require().NotNil(file)
 	s.Equal("from aws", string(file.Content))
 }
 
 func (s *HCloudSuite) Test_GetFile_LegacyAWS_NotConfigured() {
-	_, err := s.client().GetFile(integrations.GetFileArgs{Location: "aws:aws-bucket/1/2/robots.txt"})
+	_, err := s.routed().GetFile(integrations.GetFileArgs{Location: "aws:aws-bucket/1/2/robots.txt"})
 	s.Error(err)
 }
 
@@ -638,7 +644,7 @@ func (s *HCloudSuite) Test_GetFile_LegacyAWS_NotConfigured() {
 func (s *HCloudSuite) Test_GetFile_LegacyLocal() {
 	dir := s.localDeployment()
 
-	file, err := s.client().GetFile(integrations.GetFileArgs{
+	file, err := s.routed().GetFile(integrations.GetFileArgs{
 		Location: "local:" + path.Join(dir, "client"),
 		FileName: "index.html",
 	})
@@ -651,7 +657,7 @@ func (s *HCloudSuite) Test_GetFile_LegacyLocal() {
 func (s *HCloudSuite) Test_Invoke_LegacyLocal() {
 	dir := s.localDeployment()
 
-	result, err := s.client().Invoke(integrations.InvokeArgs{
+	result, err := s.routed().Invoke(integrations.InvokeArgs{
 		ARN:    "local:" + path.Join(dir, "server", "server.js") + ":handler",
 		Method: shttp.MethodGet,
 		URL:    &url.URL{Path: "/home"},
@@ -665,7 +671,7 @@ func (s *HCloudSuite) Test_Invoke_LegacyLocal() {
 func (s *HCloudSuite) Test_DeleteArtifacts_LegacyLocal() {
 	dir := s.localDeployment()
 
-	s.NoError(s.client().DeleteArtifacts(context.Background(), integrations.DeleteArtifactsArgs{
+	s.NoError(s.routed().DeleteArtifacts(context.Background(), integrations.DeleteArtifactsArgs{
 		StorageLocation:  "local:" + path.Join(dir, "client"),
 		FunctionLocation: "local:" + path.Join(dir, "server", "server.js") + ":handler",
 	}))

@@ -151,8 +151,8 @@ func Client(args ...ClientArgs) ClientInterface {
 	var initErr error
 
 	clientOnce.Do(func() {
-		// HCloud comes first: it is opted into on top of an existing provider
-		// and still serves the deployments stored there.
+		// HCloud comes first: it is opted into on top of an existing provider,
+		// whose deployments the router still sends there.
 		if config.IsCompute() {
 			CachedClient = HCloudLinks(cfg.Deployer.StorageDir)
 		} else if cfg.HCloud != nil || opts.Provider == config.ProviderHCloud {
@@ -165,8 +165,9 @@ func Client(args ...ClientArgs) ClientInterface {
 			CachedClient = Filesys()
 		}
 
-		if CachedClient != nil {
+		if CachedClient != nil && initErr == nil {
 			slog.Infof("integrations client: %s", CachedClient.Name())
+			CachedClient = NewRouter(CachedClient)
 		}
 	})
 

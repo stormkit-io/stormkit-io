@@ -227,7 +227,7 @@ func (r *RequestServer) forwardToCompute() *shttp.Response {
 
 	links := map[string]string{}
 
-	if client, ok := integrations.Client().(*integrations.HCloudClient); ok {
+	if client, ok := integrations.Provider().(*integrations.HCloudClient); ok {
 		for _, location := range []string{cnf.StorageLocation, cnf.FunctionLocation, cnf.APILocation} {
 			if !strings.HasPrefix(location, "hcloud:") {
 				continue

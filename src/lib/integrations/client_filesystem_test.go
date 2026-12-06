@@ -309,7 +309,7 @@ func (s *FilesysSuite) Test_Invoke_WithServerCmd() {
 	`), 0664))
 
 	client := integrations.Filesys()
-	defer client.ProcessManager().KillAll()
+	defer integrations.Processes().KillAll()
 
 	reqURL := &url.URL{}
 	fileName := path.Join(s.tmpdir, "index.js")

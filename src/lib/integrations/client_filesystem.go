@@ -1,35 +1,23 @@
 package integrations
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path"
 	"strings"
 	"sync"
-	"text/template"
 
 	"github.com/stormkit-io/stormkit-io/src/lib/config"
-	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
-	"github.com/stormkit-io/stormkit-io/src/lib/utils/sys"
 )
 
+// FilesysClient stores deployments on this server's disk, for instances
+// using the local deployer. Locations look like local:<path>.
 type FilesysClient struct {
-	pm  *ProcessManager
-	mjs *template.Template
-	cjs *template.Template
-
-	// files holds file contents in memory, so serving one costs a read per
-	// file rather than a read per request. A deployment writes to its own
-	// directory, so an entry never goes stale.
-	files *fileCache
+	disk *localDisk
 }
 
 var _filesys *FilesysClient
@@ -40,24 +28,7 @@ func Filesys() *FilesysClient {
 	defer _filesysMux.Unlock()
 
 	if _filesys == nil {
-		_filesys = &FilesysClient{
-			files: newFileCache().configure(),
-
-			mjs: template.Must(template.New("mjs").Parse(strings.Join(strings.Fields(`
-				const log = (r) => r && console.log(JSON.stringify(r)) || process.exit(0);
-				const err = (e) => console.log({ body: e && e.message ? e.message : e, status: 500 }) || process.exit(1);
-
-				import("./{{ .fileName }}").then(m => {
-					m.{{ .handlerName }}({{ .payload }}, {}, (e, r) => log(r))
-						.then(log)
-						.catch(err)
-				}).catch(err)
-			`), " "))),
-
-			cjs: template.Must(template.New("cjs").Parse(strings.Join(strings.Fields(`
-				require("./{{ .fileName }}").{{ .handlerName }}({{ .payload }}, {}, (e,r) => console.log(JSON.stringify(r)))
-			`), " "))),
-		}
+		_filesys = &FilesysClient{disk: newLocalDisk()}
 	}
 
 	return _filesys
@@ -67,103 +38,14 @@ func (c *FilesysClient) Name() string {
 	return "Filesys"
 }
 
-func (c *FilesysClient) ProcessManager() *ProcessManager {
-	_filesysMux.Lock()
-	defer _filesysMux.Unlock()
-
-	if c.pm == nil {
-		c.pm = NewProcessManager()
-	}
-
-	return c.pm
-}
-
 func (c *FilesysClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
-	fnPath, fnHandler := c.parseFunctionLocation(args.ARN)
+	fnPath, fnHandler := parseLocalFunction(args.ARN)
 
 	if args.Command != "" {
-		return c.ProcessManager().Invoke(args, path.Dir(fnPath))
+		return Processes().Invoke(args, path.Dir(fnPath))
 	}
 
-	requestPayload, err := json.Marshal(prepareInvokeRequest(args))
-
-	if err != nil {
-		return nil, err
-	}
-
-	var wr bytes.Buffer
-	var tmpl *template.Template
-
-	fileName := path.Base(fnPath)
-	fileDir := path.Dir(fnPath)
-
-	if strings.HasSuffix(fnPath, ".mjs") {
-		tmpl = c.mjs
-	} else {
-		tmpl = c.cjs
-	}
-
-	err = tmpl.Execute(&wr, map[string]string{
-		"fileName":    fileName,
-		"handlerName": fnHandler,
-		"payload":     string(requestPayload),
-	})
-
-	if err != nil {
-		slog.Errorf("error while executing template: %v", err)
-		return nil, err
-	}
-
-	vars := []string{}
-
-	for k, v := range args.EnvVariables {
-		vars = append(vars, fmt.Sprintf("%s=%s", k, v))
-	}
-
-	cmd := sys.Command(context.Background(), sys.CommandOpts{
-		Name: "node",
-		Args: []string{"-e", wr.String()},
-		Env:  vars,
-		Dir:  fileDir,
-	})
-
-	out, err := cmd.CombinedOutput()
-
-	if err != nil {
-		slog.Errorf("error while running local command: %v", err)
-		return nil, err
-	}
-
-	if out == nil {
-		return nil, nil
-	}
-
-	response := FunctionResponse{}
-
-	if err := json.Unmarshal(out, &response); err != nil {
-		return nil, err
-	}
-
-	body := utils.GetString(response.Buffer, response.Body)
-
-	invokeResult := &InvokeResult{
-		Logs:         response.Logs,
-		Body:         []byte(body),
-		Headers:      parseHeaders(response.Headers),
-		StatusCode:   utils.GetInt(response.Status, response.StatusCode, http.StatusOK),
-		ErrorMessage: response.ErrorMessage,
-		ErrorStack:   response.ErrorStack,
-	}
-
-	// See if this is a base64 encoded string. Must stay StdEncoding: the
-	// runtime emits standard base64, so the URL-safe helpers in lib/utils would
-	// fail to decode any body containing '+' or '/' — and silently, since a
-	// decode error here just leaves the body as-is.
-	if decoded, err := base64.StdEncoding.DecodeString(body); err == nil {
-		invokeResult.Body = decoded
-	}
-
-	return invokeResult, nil
+	return c.disk.invoke(invokeParams{args: args, fnPath: fnPath, handler: fnHandler})
 }
 
 // DeleteArtifacts deletes all artifacts associated with the deployment from the file system.
@@ -186,7 +68,7 @@ func (c *FilesysClient) DeleteArtifacts(ctx context.Context, args DeleteArtifact
 
 	// The files go with the folder. Holding them would keep a deployment
 	// nobody serves any more inside the byte budget.
-	c.files.dropPrefix(deploymentPath)
+	c.disk.files.dropPrefix(deploymentPath)
 
 	return os.RemoveAll(deploymentPath)
 }
@@ -196,39 +78,7 @@ func (c *FilesysClient) DeleteArtifacts(ctx context.Context, args DeleteArtifact
 // Content already in memory is returned without touching the disk. Callers
 // share the stored value and MUST NOT modify its content.
 func (c *FilesysClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
-	filePath := path.Join(strings.TrimPrefix(args.Location, "local:"), args.FileName)
-
-	// Keyed on the resolved path: it is unique, and it starts with the
-	// deployment directory, so deleting a deployment drops its entries.
-	if file, ok := c.files.get(filePath); ok {
-		return file, nil
-	}
-
-	stat, err := os.Stat(filePath)
-
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	data, err := os.ReadFile(filePath)
-
-	if err != nil {
-		return nil, err
-	}
-
-	result := &GetFileResult{
-		ContentType: DetectContentType(filePath, data),
-		Size:        stat.Size(),
-		Content:     data,
-	}
-
-	c.files.put(filePath, result)
-
-	return result, nil
+	return c.disk.getFile(path.Join(strings.TrimPrefix(args.Location, "local:"), args.FileName))
 }
 
 // Upload a file to the file system. Use the DistDir argument to specify
@@ -336,17 +186,6 @@ func (c *FilesysClient) uploadZip(args uploadZipArgs) (UploadOverview, error) {
 		BytesUploaded: fstat.Size(),
 		Location:      fmt.Sprintf("local:%s", path.Join(args.targetDir, args.fileName)),
 	}, nil
-}
-
-func (c *FilesysClient) parseFunctionLocation(location string) (string, string) {
-	pieces := strings.Split(strings.TrimPrefix(location, "local:"), ":")
-
-	if len(pieces) == 1 {
-		return pieces[0] + "/.", ""
-	}
-
-	// location, handler
-	return pieces[0], pieces[1]
 }
 
 // getDeploymentPath returns the deployment path from a location. The location

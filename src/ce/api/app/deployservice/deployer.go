@@ -148,7 +148,7 @@ func (dd *DefaultDeployer) Deploy(ctx context.Context, a *app.App, d *deploy.Dep
 	// Storage that signs upload forms never hands its keys to the build: the
 	// runner asks the deploy callback for forms scoped to this deployment
 	// once it has something to upload.
-	if signer, ok := integrations.Client().(integrations.UploadSigner); ok && signer.SignsUploads() {
+	if signer, ok := integrations.Provider().(integrations.UploadSigner); ok && signer.SignsUploads() {
 		payload.Config.AccessKey = ""
 		payload.Config.SecretKey = ""
 		payload.Config.SignedUploads = true

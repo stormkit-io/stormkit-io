@@ -206,7 +206,7 @@ func doWarmupDiscard(cnf *appconf.Config) {
 		return
 	}
 
-	if service := integrations.Filesys().ProcessManager().GetService(cnf.FunctionLocation); service != nil {
+	if service := integrations.Processes().GetService(cnf.FunctionLocation); service != nil {
 		service.Kill()
 	}
 }
