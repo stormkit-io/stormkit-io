@@ -16,6 +16,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/deploy"
 	"github.com/stormkit-io/stormkit-io/src/ce/hosting"
 	jobs "github.com/stormkit-io/stormkit-io/src/ce/workerserver"
+	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stormkit-io/stormkit-io/src/lib/integrations"
 	"github.com/stormkit-io/stormkit-io/src/lib/pool"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
@@ -38,6 +39,10 @@ func (s *ComputeForwardSuite) SetupTest() {
 
 	s.vm = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.received = r.Clone(r.Context())
+
+		if r.URL.Path == "/slow" {
+			time.Sleep(time.Second)
+		}
 
 		logs, _ := json.Marshal([]integrations.Log{{Timestamp: 1, Message: "from the vm", Level: "info"}})
 
@@ -177,8 +182,6 @@ func (s *ComputeForwardSuite) Test_OverwritesVisitorHeaders() {
 	s.NotEqual("forged", s.received.Header.Get(hosting.ComputeSignatureHeader))
 }
 
-// Test_MachineDown verifies that an unreachable machine is an error, not a
-// response from Cloud's own storage.
 // Test_MachineDown verifies that visitors get a 502 that does not reveal the
 // machine's private address.
 func (s *ComputeForwardSuite) Test_MachineDown() {
@@ -192,6 +195,23 @@ func (s *ComputeForwardSuite) Test_MachineDown() {
 	s.Equal(http.StatusBadGateway, w.Code)
 	s.Contains(string(body), "The server running this app is not reachable")
 	s.NotContains(string(body), address)
+}
+
+// Test_SlowApp verifies that an app slower than the proxy timeout gets a 504
+// that blames the response time, not the machine being unreachable.
+func (s *ComputeForwardSuite) Test_SlowApp() {
+	timeout := config.Get().HTTPTimeouts.ProxyTimeout
+	config.Get().HTTPTimeouts.ProxyTimeout = 100 * time.Millisecond
+
+	defer func() { config.Get().HTTPTimeouts.ProxyTimeout = timeout }()
+
+	w := s.get("/slow", nil)
+	body, err := io.ReadAll(w.Body)
+	s.Require().NoError(err)
+
+	s.Equal(http.StatusGatewayTimeout, w.Code)
+	s.Contains(string(body), "took too long to respond")
+	s.NotContains(string(body), strings.TrimPrefix(s.vm.URL, "http://"))
 }
 
 func TestComputeForwardSuite(t *testing.T) {

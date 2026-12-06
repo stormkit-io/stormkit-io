@@ -196,8 +196,28 @@ func (s *RequestV2DialSuite) Test_Proxy_DialTimeout() {
 		DialTimeout: 100 * time.Millisecond,
 	})
 
+	var dialErr *DialError
+
+	s.ErrorAs(res.Error, &dialErr)
+	s.Equal("10.0.0.6:80", dialErr.Addr)
 	s.ErrorIs(res.Error, context.DeadlineExceeded)
 	s.Less(time.Since(start), 2*time.Second)
+}
+
+// Test_NewRequestV2_ResetsBackoff verifies that a pooled request does not
+// keep the retries of the request that used it before.
+func (s *RequestV2DialSuite) Test_NewRequestV2_ResetsBackoff() {
+	used := NewRequestV2("GET", "http://example.com").WithExponentialBackoff(time.Minute, 10).(*RequestV2)
+	used.backoffCurrentDelay = time.Second
+	used.backoffCurrentAttempt = 3
+	clientPool.Put(used)
+
+	fresh := NewRequestV2("GET", "http://example.com").(*RequestV2)
+
+	s.Zero(fresh.backoffCurrentDelay)
+	s.Zero(fresh.backoffMaxDelay)
+	s.Zero(fresh.backoffMaxRetries)
+	s.Zero(fresh.backoffCurrentAttempt)
 }
 
 func TestRequestV2DialSuite(t *testing.T) {

@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
@@ -19,6 +21,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/lib/integrations"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
@@ -52,10 +55,40 @@ const computeDialTimeout = 3 * time.Second
 
 var errComputeSignature = errors.New("invalid compute signature")
 
-// errComputeUnreachable is what visitors see when the app's machine cannot be
-// reached. The underlying error names the machine's private address, so it
-// is logged instead.
-var errComputeUnreachable = errors.New("The server running this app is not reachable. Please try again shortly.")
+// Errors visitors see when forwarding to the app's machine fails. The
+// underlying errors name the machine's private address, so they are logged
+// instead.
+var (
+	errComputeUnreachable = errors.New("The server running this app is not reachable. Please try again shortly.")
+	errComputeTimeout     = errors.New("The server running this app took too long to respond.")
+	errComputeFailed      = errors.New("The server running this app returned an invalid response.")
+)
+
+// computeErrorLogInterval is how often a failing app's forwarding errors are
+// logged. A machine that is down fails every request to its apps.
+const computeErrorLogInterval = time.Minute
+
+// computeErrorLog limits forwarding error logs to one per app per interval.
+type computeErrorLog struct {
+	mu   sync.Mutex
+	last map[types.ID]time.Time
+}
+
+var computeErrors = &computeErrorLog{last: map[types.ID]time.Time{}}
+
+// allow reports whether an error of the app may be logged at now.
+func (l *computeErrorLog) allow(appID types.ID, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if last, ok := l.last[appID]; ok && now.Sub(last) < computeErrorLogInterval {
+		return false
+	}
+
+	l.last[appID] = now
+
+	return true
+}
 
 // ComputeConfig is what Stormkit Cloud attaches to a forwarded request.
 type ComputeConfig struct {
@@ -234,15 +267,40 @@ func (r *RequestServer) forwardToCompute() *shttp.Response {
 	})
 
 	if res.Error != nil {
-		slog.Errorf("cannot reach the compute machine of app %d: %v", cnf.AppID, res.Error)
-
-		res = r.Error(errComputeUnreachable)
-		res.Status = http.StatusBadGateway
-
-		return res
+		return r.computeError(computeErrorParams{AppID: cnf.AppID, Err: res.Error})
 	}
 
 	r.logs = readLogsHeader(res.Headers)
+
+	return res
+}
+
+type computeErrorParams struct {
+	AppID types.ID
+	Err   error
+}
+
+// computeError tells visitors whether the app's machine could not be reached
+// or was too slow, without revealing its address.
+func (r *RequestServer) computeError(p computeErrorParams) *shttp.Response {
+	visible, status := errComputeFailed, http.StatusBadGateway
+
+	var dialErr *shttp.DialError
+	var netErr net.Error
+
+	switch {
+	case errors.As(p.Err, &dialErr):
+		visible = errComputeUnreachable
+	case errors.As(p.Err, &netErr) && netErr.Timeout():
+		visible, status = errComputeTimeout, http.StatusGatewayTimeout
+	}
+
+	if computeErrors.allow(p.AppID, time.Now()) {
+		slog.Errorf("compute forwarding failed for app %d (logged at most once per %s): %v", p.AppID, computeErrorLogInterval, p.Err)
+	}
+
+	res := r.Error(visible)
+	res.Status = status
 
 	return res
 }
