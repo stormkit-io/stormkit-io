@@ -556,6 +556,66 @@ func (s *BundlerSuite) Test_Redirects_CustomFile() {
 	s.Equal(redirects[3], artifacts.Redirects[3])
 }
 
+// Test_Redirects_CustomFile_Monorepo verifies that a redirects file above the
+// working directory is read as long as it stays inside the repository.
+func (s *BundlerSuite) Test_Redirects_CustomFile_Monorepo() {
+	redirects := []deploy.Redirect{{From: "/old", To: "/new", Status: 301}}
+	data, err := json.Marshal(redirects)
+	s.Require().NoError(err)
+
+	s.config.WorkDir = path.Join(s.config.Repo.Dir, "apps", "web")
+	s.Require().NoError(os.MkdirAll(s.config.WorkDir, 0774))
+	s.Require().NoError(os.WriteFile(path.Join(s.config.Repo.Dir, "shared-redirects.json"), data, 0664))
+
+	s.config.Build.RedirectsFile = "/../../shared-redirects.json"
+
+	artifacts := runner.Artifacts{}
+
+	s.NoError(runner.NewBundler(s.config).ParseRedirects(&artifacts))
+	s.Equal(redirects, artifacts.Redirects)
+}
+
+// Test_Redirects_CustomFile_OutsideWorkDir verifies that a redirects file
+// outside the repository is refused instead of read.
+func (s *BundlerSuite) Test_Redirects_CustomFile_OutsideWorkDir() {
+	s.config.Build.RedirectsFile = "/../../../../../../etc/hosts"
+
+	artifacts := runner.Artifacts{}
+
+	s.Error(runner.NewBundler(s.config).ParseRedirects(&artifacts))
+	s.Empty(artifacts.Redirects)
+}
+
+// Test_ParseHeaders_Monorepo verifies that a headers file above the working
+// directory is read as long as it stays inside the repository.
+func (s *BundlerSuite) Test_ParseHeaders_Monorepo() {
+	s.config.WorkDir = path.Join(s.config.Repo.Dir, "apps", "web")
+	s.Require().NoError(os.MkdirAll(s.config.WorkDir, 0774))
+	s.Require().NoError(os.WriteFile(path.Join(s.config.Repo.Dir, "_headers"), []byte("/*\n  X-Frame-Options: DENY\n"), 0664))
+
+	s.config.Build.HeadersFile = "../../_headers"
+
+	artifacts := &runner.Artifacts{}
+
+	s.NoError(runner.NewBundler(s.config).ParseHeaders(artifacts))
+	s.Len(artifacts.Headers, 1)
+
+	s.config.Build.HeadersFile = "../../../_headers"
+
+	s.Error(runner.NewBundler(s.config).ParseHeaders(&runner.Artifacts{}))
+}
+
+// Test_ParseHeaders_OutsideWorkDir verifies that a headers file outside the
+// repository is refused instead of read.
+func (s *BundlerSuite) Test_ParseHeaders_OutsideWorkDir() {
+	s.config.Build.HeadersFile = "../../../../../../etc/hosts"
+
+	artifacts := &runner.Artifacts{}
+
+	s.Error(runner.NewBundler(s.config).ParseHeaders(artifacts))
+	s.Empty(artifacts.Headers)
+}
+
 func (s *BundlerSuite) Test_Redirects_Netlify() {
 	data := `
 		/home                /

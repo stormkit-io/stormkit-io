@@ -156,3 +156,24 @@ func Exists(fileName string) bool {
 	_, err := os.Stat(fileName)
 	return err == nil
 }
+
+// JoinWithin joins rel onto base and reports whether the result, after
+// cleaning ".." segments, still lies inside base. Callers must not touch the
+// returned path when ok is false.
+func JoinWithin(base, rel string) (string, bool) {
+	base = filepath.Clean(base)
+	joined := filepath.Join(base, rel)
+
+	return joined, IsWithin(base, joined)
+}
+
+// IsWithin reports whether target is base itself or a path below it.
+func IsWithin(base, target string) bool {
+	rel, err := filepath.Rel(filepath.Clean(base), filepath.Clean(target))
+
+	if err != nil {
+		return false
+	}
+
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}

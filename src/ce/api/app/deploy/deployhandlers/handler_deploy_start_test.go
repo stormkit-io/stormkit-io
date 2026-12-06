@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/deploy"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/deployservice"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/redirects"
@@ -338,6 +339,52 @@ func (s *DeployStartTestSuite) Test_Zip_AutoPublish() {
 	s.Len(depls, 1)
 
 	s.Equal(http.StatusOK, response.Code)
+}
+
+// postZip uploads zipData as a zip deployment for env.
+func (s *DeployStartTestSuite) postZip(usr *factory.MockUser, env *factory.MockEnv, zipData []byte) shttptest.Response {
+	requestBody, contentType, err := shttptest.MultipartForm(map[string][]byte{
+		"appId": []byte(env.AppID.String()),
+		"envId": []byte(env.ID.String()),
+	}, map[string][]shttptest.UploadFile{
+		"files": {
+			{Name: "my.zip", Data: string(zipData)},
+		},
+	})
+
+	s.Require().NoError(err)
+
+	return shttptest.RequestWithHeaders(
+		shttp.NewRouter().RegisterService(deployhandlers.Services).Router().Handler(),
+		shttp.MethodPost,
+		"/app/deploy",
+		requestBody,
+		map[string]string{
+			"Content-Type":  contentType,
+			"Authorization": usertest.Authorization(usr.ID),
+			"X-File-ID":     "my-zip",
+		},
+	)
+}
+
+// Test_Zip_FileOutsideArchive verifies that a redirects or headers file
+// configured to point outside the uploaded archive is refused, not read.
+func (s *DeployStartTestSuite) Test_Zip_FileOutsideArchive() {
+	usr := s.MockUser()
+	app := s.MockApp(usr)
+
+	for _, conf := range []*buildconf.BuildConf{
+		{RedirectsFile: "/../../../../../../etc/hosts"},
+		{HeadersFile: "../../../../../../etc/hosts"},
+	} {
+		env := s.MockEnv(app, map[string]any{"Name": utils.RandomToken(8), "Data": conf})
+		response := s.postZip(usr, env, s.createZipWithFiles())
+
+		s.Equal(http.StatusBadRequest, response.Code)
+		s.Equal("The redirects and headers files must be located inside the uploaded archive.", response.Map()["error"])
+	}
+
+	s.mockUploader.AssertNotCalled(s.T(), "Upload", mock.Anything)
 }
 
 func (s *DeployStartTestSuite) Test_BadRequest() {

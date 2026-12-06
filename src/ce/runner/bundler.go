@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -919,6 +920,13 @@ func (b Bundler) ParseHeaders(artifacts *Artifacts) error {
 	}
 
 	pathToFile := filepath.Join(b.workDir, b.headersFile)
+
+	if !file.IsWithin(b.repoDir, pathToFile) {
+		b.reporter.AddStep("parsing headers file failed")
+		b.reporter.AddLine("The headers file must be located inside the repository.")
+		return errors.New("headers file is outside the repository")
+	}
+
 	headers, err := deploy.ParseHeadersFile(pathToFile)
 
 	if err != nil {
@@ -952,7 +960,15 @@ func (b Bundler) ParseRedirects(artifacts *Artifacts) error {
 	files := []string{}
 
 	if b.redirectsFile != "" {
-		files = append(files, filepath.Join(b.workDir, b.redirectsFile))
+		redirectsFile := filepath.Join(b.workDir, b.redirectsFile)
+
+		if !file.IsWithin(b.repoDir, redirectsFile) {
+			b.reporter.AddStep("parsing redirects file failed")
+			b.reporter.AddLine("The redirects file must be located inside the repository.")
+			return errors.New("redirects file is outside the repository")
+		}
+
+		files = append(files, redirectsFile)
 	} else {
 		files = append(files,
 			filepath.Join(b.workDir, "redirects.json"),

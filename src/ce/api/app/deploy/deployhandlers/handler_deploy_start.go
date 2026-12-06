@@ -134,9 +134,18 @@ func deployZip(req *app.RequestContext) *shttp.Response {
 		return shttp.Error(err, fmt.Sprintf("error while fetching environment: %s, envId: %s", err.Error(), req.EnvID.String()))
 	}
 
+	redirectsFile, redirectsOK := file.JoinWithin(unzipDir, utils.GetString(env.Data.RedirectsFile, "redirects.json"))
+	headersFile, headersOK := file.JoinWithin(unzipDir, utils.GetString(env.Data.HeadersFile, "_headers"))
+
+	if !redirectsOK || !headersOK {
+		return shttp.BadRequest(map[string]any{
+			"error": "The redirects and headers files must be located inside the uploaded archive.",
+		})
+	}
+
 	manifest := &deploy.BuildManifest{}
 	manifest.Redirects, err = deploy.ParseRedirects([]string{
-		path.Join(unzipDir, utils.GetString(env.Data.RedirectsFile, "redirects.json")),
+		redirectsFile,
 		path.Join(unzipDir, "_redirects"), // Netlify-style
 	})
 
@@ -146,12 +155,11 @@ func deployZip(req *app.RequestContext) *shttp.Response {
 		})
 	}
 
-	headersFile := utils.GetString(env.Data.HeadersFile, "_headers")
-	headers, err := deploy.ParseHeadersFile(path.Join(unzipDir, headersFile))
+	headers, err := deploy.ParseHeadersFile(headersFile)
 
 	if err != nil {
 		return shttp.BadRequest(map[string]any{
-			"error": fmt.Sprintf("Cannot parse headers file: %s", headersFile),
+			"error": fmt.Sprintf("Cannot parse headers file: %s", utils.GetString(env.Data.HeadersFile, "_headers")),
 		})
 	}
 

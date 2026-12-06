@@ -16,6 +16,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/lib/slog"
 	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils/file"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils/mise"
 	null "gopkg.in/guregu/null.v3"
 )
@@ -541,6 +542,24 @@ func Validate(env *Env) []string {
 	if env.Data != nil {
 		errors = append(errors, ValidateWatchPaths(env.Data.WatchPaths)...)
 
+		workDir := utils.GetString(env.Data.WorkDir, env.Data.Vars["SK_CWD"])
+
+		if !isFileWithin("/", workDir) {
+			errors = append(errors, "Working directory must point inside the repository")
+		}
+
+		if !isFileWithin(workDir, env.Data.RedirectsFile) {
+			errors = append(errors, "Redirects file must point inside the repository")
+		}
+
+		if !isFileWithin(workDir, env.Data.HeadersFile) {
+			errors = append(errors, "Headers file must point inside the repository")
+		}
+
+		if !isFileWithin("/", env.Data.ErrorFile) {
+			errors = append(errors, "Error file must point inside the output folder")
+		}
+
 		if env.Data.ServerCmd != "" && config.IsStormkitCloud() && !runsOnComputeMachine(env.AppID) {
 			errors = append(errors, "Server commands are only supported on self-hosted Stormkit")
 		}
@@ -594,6 +613,17 @@ func ValidateWatchPaths(paths []string) []string {
 	}
 
 	return errors
+}
+
+// isFileWithin reports whether f, read relative to workDir, stays inside
+// the repository. workDir is relative to the repository root, so a file may
+// climb only as many levels as workDir is deep: none for "/", two for
+// "apps/web".
+//
+// The joined path is kept relative on purpose: cleaning an absolute path
+// drops leading ".." segments ("/../x" becomes "/x"), hiding the escape.
+func isFileWithin(workDir, f string) bool {
+	return file.IsWithin(".", path.Join(strings.Trim(workDir, "/"), strings.TrimPrefix(f, "/")))
 }
 
 // runsOnComputeMachine reports whether the app runs on a compute machine,

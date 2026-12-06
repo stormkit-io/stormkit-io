@@ -60,6 +60,75 @@ func (s *EnvModelSuite) Test_Config_Validation() {
 	}, buildconf.Validate(config))
 }
 
+// Test_Config_Validation_FilePaths verifies that the redirects and headers
+// files cannot point outside the repository, nor the error file outside the
+// output folder.
+func (s *EnvModelSuite) Test_Config_Validation_FilePaths() {
+	config := &buildconf.Env{
+		Name:   "production",
+		Branch: "main",
+		Data: &buildconf.BuildConf{
+			RedirectsFile: "/../../../../etc/hosts",
+			HeadersFile:   "config/../../_headers",
+			ErrorFile:     "/../../proc/self/environ",
+		},
+	}
+
+	s.Equal([]string{
+		"Redirects file must point inside the repository",
+		"Headers file must point inside the repository",
+		"Error file must point inside the output folder",
+	}, buildconf.Validate(config))
+
+	config.Data.RedirectsFile = "/config/redirects.json"
+	config.Data.HeadersFile = "/_headers"
+	config.Data.ErrorFile = "/errors/404.html"
+
+	s.Nil(buildconf.Validate(config))
+}
+
+// Test_Config_Validation_FilePaths_Monorepo verifies that the redirects and
+// headers files may climb from the working directory up to the repository
+// root, but not above it.
+func (s *EnvModelSuite) Test_Config_Validation_FilePaths_Monorepo() {
+	config := &buildconf.Env{
+		Name:   "production",
+		Branch: "main",
+		Data: &buildconf.BuildConf{
+			WorkDir:       "apps/web",
+			RedirectsFile: "/../../redirects.json",
+			HeadersFile:   "../../config/_headers",
+		},
+	}
+
+	s.Nil(buildconf.Validate(config))
+
+	config.Data.RedirectsFile = "/../../../redirects.json"
+
+	s.Equal([]string{"Redirects file must point inside the repository"}, buildconf.Validate(config))
+
+	config.Data.WorkDir = "/"
+	config.Data.RedirectsFile = "../redirects.json"
+	config.Data.HeadersFile = "_headers"
+
+	s.Equal([]string{"Redirects file must point inside the repository"}, buildconf.Validate(config))
+
+	config.Data.WorkDir = "../other-repo"
+	config.Data.RedirectsFile = "redirects.json"
+
+	s.Equal([]string{
+		"Working directory must point inside the repository",
+		"Redirects file must point inside the repository",
+		"Headers file must point inside the repository",
+	}, buildconf.Validate(config))
+
+	config.Data.WorkDir = ""
+	config.Data.RedirectsFile = "/../../../redirects.json"
+	config.Data.Vars = map[string]string{"SK_CWD": "packages/site/web"}
+
+	s.Nil(buildconf.Validate(config))
+}
+
 // Test_Config_Validation_ServerCmdOnCloud verifies that a server command is
 // rejected on Stormkit Cloud and accepted on self-hosted instances.
 func (s *EnvModelSuite) Test_Config_Validation_ServerCmdOnCloud() {
