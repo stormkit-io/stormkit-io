@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/lib/integrations"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -53,4 +55,24 @@ func (s *ComputeLogsSuite) Test_KeepsNewestLogs() {
 
 func TestComputeLogsSuite(t *testing.T) {
 	suite.Run(t, new(ComputeLogsSuite))
+}
+
+type ComputeErrorLogSuite struct {
+	suite.Suite
+}
+
+// Test_Allow verifies that an app's forwarding errors are logged at most once
+// per interval, independently of other apps.
+func (s *ComputeErrorLogSuite) Test_Allow() {
+	log := &computeErrorLog{last: map[types.ID]time.Time{}}
+	now := time.Now()
+
+	s.True(log.allow(1, now))
+	s.False(log.allow(1, now.Add(time.Second)))
+	s.True(log.allow(2, now.Add(time.Second)))
+	s.True(log.allow(1, now.Add(computeErrorLogInterval)))
+}
+
+func TestComputeErrorLogSuite(t *testing.T) {
+	suite.Run(t, new(ComputeErrorLogSuite))
 }

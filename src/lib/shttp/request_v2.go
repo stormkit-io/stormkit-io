@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -25,6 +26,22 @@ func HeadersFromMap(m map[string]string) http.Header {
 	}
 
 	return headers
+}
+
+// DialError is returned when the connection to a DialAddr address cannot be
+// opened, so callers can tell an unreachable upstream from one that was
+// reached but failed or was too slow.
+type DialError struct {
+	Addr string
+	Err  error
+}
+
+func (e *DialError) Error() string {
+	return fmt.Sprintf("cannot connect to %s: %v", e.Addr, e.Err)
+}
+
+func (e *DialError) Unwrap() error {
+	return e.Err
 }
 
 // dialAddrKey carries a dialOverride on a request's context.
@@ -55,7 +72,14 @@ type transportSet struct {
 	connect func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	streamingMu sync.Mutex
-	streaming   map[bool]*http.Transport
+	streaming   map[streamingKey]*http.Transport
+}
+
+// streamingKey identifies a streaming pool: with or without a dial override,
+// and the response header timeout it enforces.
+type streamingKey struct {
+	override bool
+	timeout  time.Duration
 }
 
 var transports = newTransportSet()
@@ -63,7 +87,7 @@ var transports = newTransportSet()
 func newTransportSet() *transportSet {
 	t := &transportSet{
 		dialer:    &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second},
-		streaming: map[bool]*http.Transport{},
+		streaming: map[streamingKey]*http.Transport{},
 	}
 
 	t.connect = t.dialer.DialContext
@@ -76,17 +100,25 @@ func newTransportSet() *transportSet {
 // dialContext opens the connection at the request's override address when addr
 // is the override's target, and at addr otherwise.
 func (t *transportSet) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	if o, ok := ctx.Value(dialAddrKey{}).(dialOverride); ok && o.Target == addr {
-		addr = o.Addr
+	o, ok := ctx.Value(dialAddrKey{}).(dialOverride)
 
-		if o.Timeout > 0 {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, o.Timeout)
-			defer cancel()
-		}
+	if !ok || o.Target != addr {
+		return t.connect(ctx, network, addr)
 	}
 
-	return t.connect(ctx, network, addr)
+	if o.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, o.Timeout)
+		defer cancel()
+	}
+
+	conn, err := t.connect(ctx, network, o.Addr)
+
+	if err != nil {
+		return nil, &DialError{Addr: o.Addr, Err: err}
+	}
+
+	return conn, nil
 }
 
 // base returns the pool for requests with or without a dial override.
@@ -101,19 +133,21 @@ func (t *transportSet) base(override bool) *http.Transport {
 // streamingFor returns the streaming variant of the base pool. Streaming requests
 // avoid an overall client timeout that would cut off large uploads and use
 // ResponseHeaderTimeout instead, so the upstream must start responding within
-// the deadline after the body is sent. Every caller uses the configured proxy
-// timeout, so one variant per pool is safe to share.
+// the deadline after the body is sent. Callers use the configured proxy
+// timeout, so in practice there is one variant per pool.
 func (t *transportSet) streamingFor(override bool, timeout time.Duration) *http.Transport {
 	t.streamingMu.Lock()
 	defer t.streamingMu.Unlock()
 
-	if st, ok := t.streaming[override]; ok {
+	key := streamingKey{override: override, timeout: timeout}
+
+	if st, ok := t.streaming[key]; ok {
 		return st
 	}
 
 	st := t.base(override).Clone()
 	st.ResponseHeaderTimeout = timeout
-	t.streaming[override] = st
+	t.streaming[key] = st
 
 	return st
 }
@@ -171,6 +205,10 @@ func NewRequestV2(method, url string) RequestInterface {
 	client.headers = nil
 	client.dialAddr = ""
 	client.dialTimeout = 0
+	client.backoffCurrentDelay = 0
+	client.backoffMaxDelay = 0
+	client.backoffMaxRetries = 0
+	client.backoffCurrentAttempt = 0
 	client.followRedirects = true
 	client.timeout = config.Get().HTTPTimeouts.ProxyTimeout
 
