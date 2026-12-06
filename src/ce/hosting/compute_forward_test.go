@@ -179,13 +179,19 @@ func (s *ComputeForwardSuite) Test_OverwritesVisitorHeaders() {
 
 // Test_MachineDown verifies that an unreachable machine is an error, not a
 // response from Cloud's own storage.
+// Test_MachineDown verifies that visitors get a 502 that does not reveal the
+// machine's private address.
 func (s *ComputeForwardSuite) Test_MachineDown() {
+	address := strings.TrimPrefix(s.vm.URL, "http://")
 	s.vm.Close()
 
 	w := s.get("/", nil)
+	body, err := io.ReadAll(w.Body)
+	s.Require().NoError(err)
 
-	s.Equal(http.StatusInternalServerError, w.Code)
-	_, _ = io.Copy(io.Discard, w.Body)
+	s.Equal(http.StatusBadGateway, w.Code)
+	s.Contains(string(body), "The server running this app is not reachable")
+	s.NotContains(string(body), address)
 }
 
 func TestComputeForwardSuite(t *testing.T) {

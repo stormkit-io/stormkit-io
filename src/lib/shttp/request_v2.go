@@ -38,6 +38,9 @@ type dialAddrKey struct{}
 type dialOverride struct {
 	Target string
 	Addr   string
+
+	// Timeout, when set, bounds opening the connection to Addr.
+	Timeout time.Duration
 }
 
 // transportSet holds the connection pools requests go through. Requests with a
@@ -46,6 +49,10 @@ type dialOverride struct {
 type transportSet struct {
 	dialer *net.Dialer
 	dial   *http.Transport
+
+	// connect opens connections. Tests replace it to simulate an address
+	// that never answers.
+	connect func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	streamingMu sync.Mutex
 	streaming   map[bool]*http.Transport
@@ -59,6 +66,7 @@ func newTransportSet() *transportSet {
 		streaming: map[bool]*http.Transport{},
 	}
 
+	t.connect = t.dialer.DialContext
 	t.dial = http.DefaultTransport.(*http.Transport).Clone()
 	t.dial.DialContext = t.dialContext
 
@@ -70,9 +78,15 @@ func newTransportSet() *transportSet {
 func (t *transportSet) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	if o, ok := ctx.Value(dialAddrKey{}).(dialOverride); ok && o.Target == addr {
 		addr = o.Addr
+
+		if o.Timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, o.Timeout)
+			defer cancel()
+		}
 	}
 
-	return t.dialer.DialContext(ctx, network, addr)
+	return t.connect(ctx, network, addr)
 }
 
 // base returns the pool for requests with or without a dial override.
@@ -120,6 +134,7 @@ type RequestInterface interface {
 	WithTimeout(duration time.Duration) RequestInterface
 	FollowRedirects(bool) RequestInterface
 	DialAddr(addr string) RequestInterface
+	DialTimeout(timeout time.Duration) RequestInterface
 	Do() (*HTTPResponse, error)
 }
 
@@ -133,6 +148,7 @@ type RequestV2 struct {
 	headers               http.Header
 	url                   string
 	dialAddr              string
+	dialTimeout           time.Duration
 	followRedirects       bool
 	backoffCurrentDelay   time.Duration
 	backoffMaxDelay       time.Duration
@@ -154,6 +170,7 @@ func NewRequestV2(method, url string) RequestInterface {
 	client.contentLength = 0
 	client.headers = nil
 	client.dialAddr = ""
+	client.dialTimeout = 0
 	client.followRedirects = true
 	client.timeout = config.Get().HTTPTimeouts.ProxyTimeout
 
@@ -214,6 +231,14 @@ func (r *RequestV2) DialAddr(addr string) RequestInterface {
 	return r
 }
 
+// DialTimeout bounds opening the connection to the DialAddr address, so an
+// unreachable address fails fast instead of waiting for the default dial
+// timeout. It has no effect without DialAddr.
+func (r *RequestV2) DialTimeout(timeout time.Duration) RequestInterface {
+	r.dialTimeout = timeout
+	return r
+}
+
 // withDialOverride returns req carrying a dialOverride for its own host and
 // port, pointing at r.dialAddr.
 func (r *RequestV2) withDialOverride(req *http.Request) *http.Request {
@@ -227,7 +252,11 @@ func (r *RequestV2) withDialOverride(req *http.Request) *http.Request {
 		}
 	}
 
-	o := dialOverride{Target: net.JoinHostPort(req.URL.Hostname(), port), Addr: r.dialAddr}
+	o := dialOverride{
+		Target:  net.JoinHostPort(req.URL.Hostname(), port),
+		Addr:    r.dialAddr,
+		Timeout: r.dialTimeout,
+	}
 
 	return req.WithContext(context.WithValue(req.Context(), dialAddrKey{}, o))
 }
@@ -307,6 +336,9 @@ type ProxyArgs struct {
 	// of Target's host. Used to reach a domain this process serves itself
 	// without leaving the machine.
 	DialAddr string
+
+	// DialTimeout bounds opening the connection to DialAddr.
+	DialTimeout time.Duration
 }
 
 func Proxy(req *RequestContext, args ProxyArgs) *Response {
@@ -362,6 +394,10 @@ func Proxy(req *RequestContext, args ProxyArgs) *Response {
 
 	if args.DialAddr != "" {
 		client.DialAddr(args.DialAddr)
+	}
+
+	if args.DialTimeout > 0 {
+		client.DialTimeout(args.DialTimeout)
 	}
 
 	if req.Body != nil {

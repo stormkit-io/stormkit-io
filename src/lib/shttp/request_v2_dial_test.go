@@ -1,14 +1,18 @@
 package shttp
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/lib/config"
 	"github.com/stretchr/testify/suite"
@@ -166,6 +170,34 @@ func (s *RequestV2DialSuite) Test_Proxy_OverwritesAddressWithoutPort() {
 
 	s.Equal("198.51.100.9", h.Get("X-Forwarded-For"))
 	s.Empty(h.Get("X-Forwarded-Port"))
+}
+
+// Test_Proxy_DialTimeout verifies that an address that never answers fails
+// within DialTimeout instead of the default 30 seconds.
+func (s *RequestV2DialSuite) Test_Proxy_DialTimeout() {
+	connect := transports.connect
+
+	defer func() { transports.connect = connect }()
+
+	transports.connect = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Second):
+			return nil, errors.New("the dial timeout was not applied")
+		}
+	}
+
+	start := time.Now()
+
+	res := Proxy(s.proxyRequest(nil), ProxyArgs{
+		Target:      "http://example.com/landing/",
+		DialAddr:    "10.0.0.6:80",
+		DialTimeout: 100 * time.Millisecond,
+	})
+
+	s.ErrorIs(res.Error, context.DeadlineExceeded)
+	s.Less(time.Since(start), 2*time.Second)
 }
 
 func TestRequestV2DialSuite(t *testing.T) {
