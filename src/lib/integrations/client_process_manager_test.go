@@ -36,7 +36,7 @@ func (s *ProcessManagerSuite) SetupSuite() {
 	s.NoError(err)
 
 	s.tmpdir = tmpDir
-	s.pm = integrations.Filesys().ProcessManager()
+	s.pm = integrations.Processes()
 
 	s.NoError(os.WriteFile(path.Join(s.tmpdir, "index-auto-terminate.js"), []byte(`
 		const http = require('http');

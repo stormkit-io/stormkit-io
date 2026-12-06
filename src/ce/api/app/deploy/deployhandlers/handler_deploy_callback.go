@@ -181,7 +181,7 @@ func SignUploads(req *shttp.RequestContext, data deployCallbackRequest) *shttp.R
 		return &shttp.Response{Status: http.StatusConflict}
 	}
 
-	signer, ok := integrations.Client().(integrations.UploadSigner)
+	signer, ok := integrations.Provider().(integrations.UploadSigner)
 
 	if !ok || !signer.SignsUploads() {
 		return shttp.BadRequest(map[string]any{"error": "The storage of this instance does not sign uploads"})
@@ -352,7 +352,7 @@ type uploadVerifier struct {
 
 // verify does nothing for storage that does not sign links.
 func (u uploadVerifier) verify(result integrations.UploadResult) error {
-	signer, ok := integrations.Client().(integrations.UploadSigner)
+	signer, ok := integrations.Provider().(integrations.UploadSigner)
 
 	if !ok {
 		return nil

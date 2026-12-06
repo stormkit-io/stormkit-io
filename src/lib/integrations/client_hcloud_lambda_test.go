@@ -393,7 +393,7 @@ func (s *HCloudSuite) Test_SignedUploads_PublishesToLambda() {
 func (s *HCloudSuite) Test_Hosting_StaticFromHCloud_APIFromLambda() {
 	_, shared := s.useLambda()
 	result := s.upload()
-	client := s.client()
+	client := s.routed()
 
 	file, err := client.GetFile(integrations.GetFileArgs{Location: result.Client.Location, FileName: "index.html"})
 	s.NoError(err)

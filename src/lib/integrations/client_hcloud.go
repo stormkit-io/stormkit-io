@@ -47,14 +47,14 @@ var hcloudLocationPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9
 //
 // Locations look like hcloud:<bucket>/<app-id>/<deployment-id>/sk-client.zip,
 // and functions append the handler: .../sk-server.zip/server.mjs:handler.
-// Deployments made before the switch keep their local: or aws: locations and
-// are still read, run and deleted where they were stored.
+// Deployments made before the switch keep their local: or aws: locations, and
+// the router sends them to the client they were stored with.
 //
 // On Stormkit Cloud, functions are published to Lambda instead and keep aws:
 // locations, while the rest of the deployment is stored in the bucket.
 type HCloudClient struct {
 	s3      *AWSClient
-	local   *FilesysClient
+	disk    *localDisk
 	bucket  string
 	root    string
 	fetches singleflight.Group
@@ -71,7 +71,7 @@ func HCloudLinks(root string) *HCloudClient {
 		root = path.Join(os.TempDir(), "stormkit")
 	}
 
-	return &HCloudClient{local: Filesys(), root: path.Join(root, hcloudPrefix)}
+	return &HCloudClient{disk: newLocalDisk(), root: path.Join(root, hcloudPrefix)}
 }
 
 // downloadLinks maps zip locations, such as hcloud:<bucket>/<key>.zip, to
@@ -163,7 +163,7 @@ func HCloud(args ClientArgs) (*HCloudClient, error) {
 
 	CachedHCloudClient = &HCloudClient{
 		s3:     awscli,
-		local:  Filesys(),
+		disk:   newLocalDisk(),
 		bucket: settings.StorageBucket,
 		root:   path.Join(root, hcloudPrefix),
 	}
@@ -173,23 +173,6 @@ func HCloud(args ClientArgs) (*HCloudClient, error) {
 
 func (c *HCloudClient) Name() string {
 	return "HCloud"
-}
-
-// legacy returns the client of a location stored before the switch to HCloud.
-func (c *HCloudClient) legacy(location string) (ClientInterface, error) {
-	switch {
-	case strings.HasPrefix(location, "local:"):
-		return c.local, nil
-
-	case strings.HasPrefix(location, "aws:"):
-		if config.Get().AWS == nil {
-			return nil, fmt.Errorf("%s is stored on aws, which is not configured", location)
-		}
-
-		return AWS(ClientArgs{}, nil)
-	}
-
-	return nil, nil
 }
 
 // Upload stores the deployment zips in the bucket as they are. Servers
@@ -251,14 +234,6 @@ func (c *HCloudClient) uploadFunction(p uploadFunctionParams) (UploadOverview, e
 // GetFile returns a file of a deployment. A location that names a zip
 // without a file inside it, like the migrations, returns the zip itself.
 func (c *HCloudClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
-	if legacy, err := c.legacy(args.Location); err != nil || legacy != nil {
-		if err != nil {
-			return nil, err
-		}
-
-		return legacy.GetFile(args)
-	}
-
 	loc, err := c.parse(args.Location)
 
 	if err != nil {
@@ -283,23 +258,11 @@ func (c *HCloudClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
 		return nil, err
 	}
 
-	return c.local.GetFile(GetFileArgs{
-		Location:     "local:" + path.Join(dir, loc.inner),
-		FileName:     args.FileName,
-		DeploymentID: args.DeploymentID,
-	})
+	return c.disk.getFile(path.Join(dir, loc.inner, args.FileName))
 }
 
 // Invoke runs a function from its extracted copy on this server.
 func (c *HCloudClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
-	if legacy, err := c.legacy(args.ARN); err != nil || legacy != nil {
-		if err != nil {
-			return nil, err
-		}
-
-		return legacy.Invoke(args)
-	}
-
 	// On Stormkit Cloud, customer code runs on Lambda only. The hosting
 	// servers hold platform credentials, so they never run it themselves.
 	if config.IsStormkitCloud() && !config.IsCompute() {
@@ -324,12 +287,12 @@ func (c *HCloudClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
 	if args.Command != "" {
 		fnPath, _, _ := strings.Cut(loc.inner, ":")
 
-		return c.local.ProcessManager().Invoke(args, path.Dir(path.Join(dir, fnPath)))
+		return Processes().Invoke(args, path.Dir(path.Join(dir, fnPath)))
 	}
 
-	args.ARN = "local:" + path.Join(dir, loc.inner)
+	fnPath, handler := parseLocalFunction(path.Join(dir, loc.inner))
 
-	return c.local.Invoke(args)
+	return c.disk.invoke(invokeParams{args: args, fnPath: fnPath, handler: handler})
 }
 
 // DeleteArtifacts removes the deployment from the bucket and from this
@@ -339,17 +302,6 @@ func (c *HCloudClient) DeleteArtifacts(ctx context.Context, args DeleteArtifacts
 	// Functions published to Lambda are deleted on their own. A failure
 	// there does not keep the rest of the deployment from being deleted.
 	lambdaErr := c.deleteLambdaFunctions(ctx, &args)
-
-	// Deployments made before the switch live with one provider.
-	location := utils.GetString(args.StorageLocation, args.FunctionLocation, args.APILocation)
-
-	if legacy, err := c.legacy(location); err != nil || legacy != nil {
-		if err != nil {
-			return errors.Join(lambdaErr, err)
-		}
-
-		return errors.Join(lambdaErr, legacy.DeleteArtifacts(ctx, args))
-	}
 
 	folders := map[string]bool{}
 
@@ -401,7 +353,7 @@ func (c *HCloudClient) deleteFolder(ctx context.Context, folder string) error {
 	dir := path.Join(c.root, folder)
 
 	// The separator keeps deployment 7 from matching 70 and 700.
-	c.local.files.dropPrefix(dir + "/")
+	c.disk.files.dropPrefix(dir + "/")
 
 	return os.RemoveAll(dir)
 }
