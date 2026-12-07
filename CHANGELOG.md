@@ -1,5 +1,28 @@
 # Changelog
 
+## v2026.12.05.1...v2026.12.07.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.05.1...v2026.12.07.1)
+
+### 🩹 Fixes
+
+- Fail fast when a compute machine is down ([e2ca4b8](https://github.com/stormkit-io/stormkit-io/commit/e2ca4b8))
+- Tell slow compute apps from down machines ([418ac11](https://github.com/stormkit-io/stormkit-io/commit/418ac11))
+- Confine redirects and headers file paths ([3e22579](https://github.com/stormkit-io/stormkit-io/commit/3e22579))
+- Serve only literal paths to regular files ([225944b](https://github.com/stormkit-io/stormkit-io/commit/225944b))
+
+### 💅 Refactors
+
+- Route storage by location prefix ([4756918](https://github.com/stormkit-io/stormkit-io/commit/4756918))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.05.1 ([bbee326](https://github.com/stormkit-io/stormkit-io/commit/bbee326))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.04.2...v2026.12.05.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.04.2...v2026.12.05.1)
