@@ -95,7 +95,7 @@ func handlerAuthCallback(req *shttp.RequestContext) *shttp.Response {
 	if authUser != nil {
 		emails := []oauth.Email{}
 
-		for _, email := range authUser.Emails {
+		for _, email := range authUser.VerifiedEmails() {
 			if strings.Contains(email.Address, "no-reply") || strings.Contains(email.Address, "noreply") {
 				continue
 			}

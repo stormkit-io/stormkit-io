@@ -17,8 +17,10 @@ func (g *Gitlab) UserProfile() (*oauth.User, error) {
 	g.user.FullName = usr.Name
 
 	// TODO: list all emails
+	// GitLab can let a user sign in before confirming their email, so the
+	// address counts as verified only once it has been confirmed.
 	g.user.Emails = []oauth.Email{
-		{Address: usr.Email, IsPrimary: true, IsVerified: true},
+		{Address: usr.Email, IsPrimary: true, IsVerified: usr.ConfirmedAt != nil},
 	}
 
 	return g.user, err

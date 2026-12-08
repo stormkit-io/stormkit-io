@@ -127,6 +127,46 @@ func (s *UserStoreSuite) Test_MustUser_IsAdmin() {
 	s.Equal(team.DEFAULT_TEAM_NAME, teams[0].Name)
 }
 
+// Test_MustUser_UnverifiedProviderEmail verifies that an address the provider
+// has not verified neither matches an existing account nor gets attached.
+func (s *UserStoreSuite) Test_MustUser_UnverifiedProviderEmail() {
+	victim := s.MockUser()
+	store := user.NewStore()
+
+	intruder, err := store.MustUser(&oauth.User{
+		Emails: []oauth.Email{
+			{Address: "intruder@stormkit.io", IsPrimary: true, IsVerified: true},
+			{Address: victim.Emails[0].Address, IsVerified: false},
+		},
+	})
+
+	s.Require().NoError(err)
+	s.NotEqual(victim.ID, intruder.ID)
+
+	intruder, err = store.UserByID(intruder.ID)
+
+	s.Require().NoError(err)
+	s.Equal([]oauth.Email{{Address: "intruder@stormkit.io", IsPrimary: true, IsVerified: true}}, intruder.Emails)
+
+	owner, err := store.UserByEmail(context.Background(), []string{victim.Emails[0].Address})
+
+	s.Require().NoError(err)
+	s.Equal(victim.ID, owner.ID)
+}
+
+// Test_MustUser_NoVerifiedEmail verifies that a provider user without a
+// verified address is rejected.
+func (s *UserStoreSuite) Test_MustUser_NoVerifiedEmail() {
+	victim := s.MockUser()
+
+	usr, err := user.NewStore().MustUser(&oauth.User{
+		Emails: []oauth.Email{{Address: victim.Emails[0].Address, IsPrimary: true, IsVerified: false}},
+	})
+
+	s.ErrorIs(err, user.ErrNoVerifiedEmail)
+	s.Nil(usr)
+}
+
 func (s *UserStoreSuite) Test_InsertEmails() {
 	usr := s.MockUser()
 	store := user.NewStore()

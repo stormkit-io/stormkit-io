@@ -255,7 +255,9 @@ func (s *Store) TeamOwner(ctx context.Context, teamID types.ID) (*User, error) {
 	return users[0], nil
 }
 
-// UserByEmail queries a user by its email address.
+// UserByEmail queries a user that owns one of the given addresses as a
+// verified email, compared case-insensitively. Unverified addresses are
+// ignored: anyone can attach one to their account, so they prove nothing.
 func (s *Store) UserByEmail(ctx context.Context, emails []string) (*User, error) {
 	var wr bytes.Buffer
 
@@ -264,7 +266,7 @@ func (s *Store) UserByEmail(ctx context.Context, emails []string) (*User, error)
 			`deleted_at IS NULL AND
 			 u.user_id IN (
 			     SELECT ue2.user_id FROM user_emails ue2
-				 WHERE LOWER(ue2.email) IN (%s))`,
+				 WHERE ue2.is_verified IS TRUE AND LOWER(ue2.email) IN (%s))`,
 			utils.GenerateArray(0, len(emails)),
 		),
 		"limit": 1,
@@ -277,10 +279,10 @@ func (s *Store) UserByEmail(ctx context.Context, emails []string) (*User, error)
 	params := []any{}
 
 	for _, email := range emails {
-		params = append(params, email)
+		params = append(params, strings.ToLower(email))
 	}
 
-	users, err := s.selectUsers(context.TODO(), wr.String(), params...)
+	users, err := s.selectUsers(ctx, wr.String(), params...)
 
 	if err != nil || len(users) == 0 {
 		return nil, err
@@ -583,11 +585,24 @@ func (s *Store) UserMetrics(ctx context.Context, args UserMetricsArgs) (*UserMet
 	return metrics, nil
 }
 
-// MustUser inserts an auth user if it is not inserted yet.
+// ErrNoVerifiedEmail is returned when the provider vouches for none of the
+// user's email addresses.
+var ErrNoVerifiedEmail = errors.New("no-verified-email")
+
+// MustUser inserts an auth user if it is not inserted yet. Only addresses the
+// provider has verified are used, both to find the account and to extend it.
 func (s *Store) MustUser(authUser *oauth.User) (*User, error) {
 	var user *User
 	var err error
 	ctx := context.TODO()
+
+	// An address the provider has not verified proves nothing about who owns
+	// it: anyone can add someone else's email to their account there.
+	authUser.Emails = authUser.VerifiedEmails()
+
+	if len(authUser.Emails) == 0 {
+		return nil, ErrNoVerifiedEmail
+	}
 
 	emails := []string{}
 
