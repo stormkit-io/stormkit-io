@@ -95,3 +95,48 @@ The following environment variables control the HTTP server timeouts. Values are
 | `STORMKIT_HTTP_IDLE_TIMEOUT`        | `60s`   | Maximum time to wait for the next request on a keep-alive connection.                                                                                                                                                        |
 | `STORMKIT_HTTP_CLIENT_BODY_TIMEOUT` | `60s`   | Maximum idle time between successive reads of an incoming request body. Equivalent to nginx's `client_body_timeout`. If no bytes arrive within this window, body reads time out. Set to `0` to disable.                      |
 | `STORMKIT_HTTP_PROXY_TIMEOUT`       | `30s`   | Maximum time the upstream server has to start sending response headers after the proxy finishes sending the request. Does not cap total upload duration or idle time while reading the response body. Set to `0` to disable. |
+
+## TLS Certificates
+
+Stormkit issues certificates for your domains through ACME (Let's Encrypt by default). The following environment variable controls the type of private key those certificates use.
+
+| Variable                 | Default | Description                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORMKIT_ACME_KEY_TYPE` | `p256`  | Private key type for issued certificates: `p256`, `p384`, `rsa2048` or `rsa4096`. Use `p384` when a security policy rejects P-256 keys. Choose `rsa4096` only if the policy requires RSA: TLS handshakes with 4096-bit RSA keys use considerably more CPU. An unsupported value is logged as an error and `p256` is used instead. |
+
+On startup the hosting server logs `issuing certificates with <type> keys`. Check this line after changing the value.
+
+### Reissuing existing certificates
+
+Changing the key type applies to new and renewed certificates only. Existing certificates keep their key until they renew, which is about 30 days before they expire. To replace them sooner:
+
+1. Set `STORMKIT_ACME_KEY_TYPE` on every hosting node and restart them one at a time. The value is read on startup, so a node that has not restarted keeps issuing certificates with the old key type. Confirm that every node logs `issuing certificates with <type> keys` before you continue.
+2. Count the certificates that will be reissued, and check that the number matches the domains you expect:
+
+   ```sh
+   redis-cli --scan --pattern 'le_/certificates/*.crt' | wc -l
+   ```
+
+   Run this procedure once. Let's Encrypt issues at most 5 certificates for the same set of hostnames per week, so repeating it can leave a domain without a certificate until the limit resets.
+
+3. Move the certificate keys aside instead of deleting them, so you can roll back. Leave the `le_/acme/*` keys in place: they hold the ACME account.
+
+   ```sh
+   redis-cli --scan --pattern 'le_/certificates*' | while read -r key; do
+     redis-cli RENAME "$key" "bak_$key"
+   done
+   ```
+
+   On a Redis Cluster, `RENAME` fails when the two keys hash to different slots. Take a snapshot and delete the keys instead.
+
+4. Restart the hosting nodes one at a time again. Each node keeps certificates in memory, so it serves the old ones until it restarts. After a restart, each domain gets a new certificate on its first HTTPS request, which makes that request a few seconds slower.
+5. Check the key of a domain:
+
+   ```sh
+   openssl s_client -connect example.org:443 -servername example.org </dev/null 2>/dev/null \
+     | openssl x509 -noout -text | grep 'Public-Key'
+   ```
+
+A domain that no longer points to your Stormkit instance cannot get a new certificate and will fail TLS. To roll back, rename the `bak_` keys back and restart the hosting nodes.
+
+Certificates you upload yourself (see [Custom Certificates](/docs/features/custom-certificates)) are not affected. Reissue them with a compliant key.

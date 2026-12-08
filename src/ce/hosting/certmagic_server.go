@@ -73,6 +73,19 @@ func Magic(opts MagicOpts) {
 	certmagic.DefaultACME.Email = os.Getenv("STORMKIT_ACME_EMAIL")
 	certmagic.DefaultACME.Logger = logger
 
+	// Set on the Default template before NewDefault() so every config, the
+	// Cloud wildcard issuer included, inherits it. Existing certificates keep
+	// their key until they renew; renewals generate a fresh key of this type.
+	keyType, err := ACMEKeyType(os.Getenv("STORMKIT_ACME_KEY_TYPE"))
+
+	if err != nil {
+		keyType = certmagic.P256
+		slog.Errorf("STORMKIT_ACME_KEY_TYPE: %v; falling back to %s", err, keyType)
+	}
+
+	certmagic.Default.KeySource = certmagic.StandardKeyGenerator{KeyType: keyType}
+	slog.Infof("issuing certificates with %s keys", keyType)
+
 	managedDomain := strings.Split(admin.MustConfig().DomainConfig.Dev, "//")[1]
 	certmagic.Default.DefaultServerName = managedDomain
 
