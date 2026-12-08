@@ -1,6 +1,6 @@
 module github.com/stormkit-io/stormkit-io
 
-go 1.25.0
+go 1.26.9
 
 require (
 	github.com/DATA-DOG/go-txdb v0.2.1

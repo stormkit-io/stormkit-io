@@ -63,7 +63,7 @@ We love feature suggestions! Please:
 
 ### Prerequisites
 
-- **Go 1.25+**
+- **Go 1.26+**
 - **Node.js 24+**
 - **PostgreSQL 14+**
 - **Redis 6+**
