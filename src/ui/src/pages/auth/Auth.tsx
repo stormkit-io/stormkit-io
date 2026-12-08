@@ -14,6 +14,16 @@ import BasicAuthLogin from "./BasicAuthLogin";
 import ProviderAuth from "./ProviderAuth";
 import { Link } from "@mui/material";
 
+// A redirect target is an in-app path: one leading slash, and nothing a browser
+// would read as the start of another origin. `//host` is protocol-relative, a
+// backslash is a slash to the URL parser, and tabs and newlines are stripped
+// before parsing, so a tab between two slashes still reads as `//host`.
+const IN_APP_PATH = /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/;
+
+export function safeRedirect(value: unknown): string {
+  return typeof value === "string" && IN_APP_PATH.test(value) ? value : "/";
+}
+
 export default function Auth() {
   const { user, providers } = useContext(AuthContext);
   const location = useLocation();
@@ -21,11 +31,9 @@ export default function Auth() {
 
   useEffect(() => {
     if (user) {
-      const { redirect = "/" } = qs.parse(location.search.replace("?", ""));
+      const { redirect } = qs.parse(location.search.replace("?", ""));
 
-      if (typeof redirect === "string") {
-        navigate(redirect);
-      }
+      navigate(safeRedirect(redirect));
     }
   }, [user]);
 
