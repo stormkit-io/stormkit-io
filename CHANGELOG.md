@@ -1,5 +1,25 @@
 # Changelog
 
+## v2026.12.07.1...v2026.12.08.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.07.1...v2026.12.08.1)
+
+### 🚀 Enhancements
+
+- Configurable acme key type ([3f385c1](https://github.com/stormkit-io/stormkit-io/commit/3f385c1))
+
+### 🩹 Fixes
+
+- Match oauth logins on verified emails only ([909eaa6](https://github.com/stormkit-io/stormkit-io/commit/909eaa6))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.07.1 ([eb44f96](https://github.com/stormkit-io/stormkit-io/commit/eb44f96))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.05.1...v2026.12.07.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.05.1...v2026.12.07.1)
