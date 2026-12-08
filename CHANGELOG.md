@@ -1,5 +1,23 @@
 # Changelog
 
+## v2026.12.08.1...v2026.12.08.2
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.08.1...v2026.12.08.2)
+
+### 🩹 Fixes
+
+- Close open redirect and bump vulnerable deps ([496faea](https://github.com/stormkit-io/stormkit-io/commit/496faea))
+- Bump golang.org/x/net to 0.63 ([4750a16](https://github.com/stormkit-io/stormkit-io/commit/4750a16))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.08.1 ([d6e9c0f](https://github.com/stormkit-io/stormkit-io/commit/d6e9c0f))
+- Require go 1.26.9 ([a57c38b](https://github.com/stormkit-io/stormkit-io/commit/a57c38b))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.07.1...v2026.12.08.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.07.1...v2026.12.08.1)
