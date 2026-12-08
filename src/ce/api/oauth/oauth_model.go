@@ -41,3 +41,16 @@ func NewAdminUser(email string) *User {
 		IsAdmin: true,
 	}
 }
+
+// VerifiedEmails returns the addresses the provider has verified.
+func (u *User) VerifiedEmails() []Email {
+	emails := []Email{}
+
+	for _, email := range u.Emails {
+		if email.IsVerified {
+			emails = append(emails, email)
+		}
+	}
+
+	return emails
+}

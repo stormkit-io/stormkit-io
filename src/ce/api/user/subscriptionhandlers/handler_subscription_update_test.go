@@ -1,6 +1,8 @@
 package subscriptionhandlers_test
 
 import (
+	"context"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/oauth"
 	"net/http"
 	"testing"
 
@@ -79,6 +81,42 @@ func (s *HandlerUpdateSubscriptionSuite) Test_UpdateSubscription_Success() {
 	updatedUser, err := store.UserByID(s.user.ID)
 	s.NoError(err)
 	s.Equal(config.PackagePremium, updatedUser.Metadata.PackageName)
+}
+
+// Test_UpdateSubscription_UnverifiedEmail verifies that an account holding the
+// customer's address as an unverified email does not receive the plan.
+func (s *HandlerUpdateSubscriptionSuite) Test_UpdateSubscription_UnverifiedEmail() {
+	store := user.NewStore()
+	customer := &stripe.Customer{ID: "cus_test456", Email: "customer@stormkit.io"}
+
+	s.Require().NoError(store.InsertEmails(context.Background(), s.user.ID, []oauth.Email{
+		{Address: customer.Email, IsVerified: false},
+	}))
+
+	subscription := stripe.Subscription{
+		ID:       "sub_test456",
+		Customer: customer,
+		Items: &stripe.SubscriptionItemList{
+			Data: []*stripe.SubscriptionItem{
+				{
+					Plan: &stripe.Plan{
+						Product: &stripe.Product{
+							ID: "prod_UQ3S5tzO70RHPK", // Cloud premium package
+						},
+					},
+					Quantity: 5,
+				},
+			},
+		},
+	}
+
+	s.mockClient.On("Customers", customer.ID, (*stripe.CustomerParams)(nil)).Return(customer, nil)
+	s.Equal(http.StatusOK, subscriptionhandlers.UpdateSubscription(s.req, subscription).Status)
+
+	updatedUser, err := store.UserByID(s.user.ID)
+
+	s.Require().NoError(err)
+	s.Equal(config.PackageFree, updatedUser.Metadata.PackageName)
 }
 
 func (s *HandlerUpdateSubscriptionSuite) Test_CancelSubscription_DowngradesCloudUser() {

@@ -81,6 +81,23 @@ func (s *HandlerAuthCallbackSuite) Test_GithubNewUser() {
 	s.NotEqual(u.LastLogin.Unix(), 0)
 }
 
+// Test_GithubUnverifiedEmail verifies that an unverified provider email does
+// not log the caller into the account that owns the address.
+func (s *HandlerAuthCallbackSuite) Test_GithubUnverifiedEmail() {
+	victim := s.MockUser()
+
+	response := authhandlers.Login(context.Background(), &oauth.User{
+		AccountURI:   "https://github.com/test-123",
+		Emails:       []oauth.Email{{Address: victim.Emails[0].Address, IsPrimary: true, IsVerified: false}},
+		ProviderName: github.ProviderName,
+		DisplayName:  "test-123",
+		Token:        &oauth2.Token{AccessToken: "vxz9414sf9zx93"},
+	})
+
+	s.Equal(http.StatusBadRequest, response.Status)
+	s.NotContains(response.String(), "sessionToken")
+}
+
 func (s *HandlerAuthCallbackSuite) Test_BitbucketNewUser() {
 	token := "vxz9414sf9zx93"
 	email := "test-124@stormkit.io"
