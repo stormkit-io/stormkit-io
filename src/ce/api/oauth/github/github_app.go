@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bradleyfalzon/ghinstallation"
+	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/go-github/v71/github"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/admin"

@@ -44,6 +44,35 @@ describe("~/pages/auth/Auth.tsx", () => {
     });
   });
 
+  describe("when user is logged in and redirect points off the app", () => {
+    it.each([
+      ["protocol-relative", "//evil.test"],
+      ["backslash", "/%5Cevil.test"],
+      ["tab before the second slash", "/%09/evil.test"],
+      ["backslash later in the path", "/apps%5C..%5C%5Cevil.test"],
+      ["absolute url", "https://evil.test"],
+      ["relative path", "evil.test"],
+    ])("falls back to the home page for a %s target", async (_, target) => {
+      createWrapper({ path: `/?redirect=${target}` });
+
+      await waitFor(() => {
+        expect(global.NavigateMock).toHaveBeenCalledWith("/");
+      });
+    });
+
+    it("keeps the query string of an in-app path", async () => {
+      createWrapper({
+        path: `/?redirect=${encodeURIComponent("/apps/1?tab=logs#top")}`,
+      });
+
+      await waitFor(() => {
+        expect(global.NavigateMock).toHaveBeenCalledWith(
+          "/apps/1?tab=logs#top"
+        );
+      });
+    });
+  });
+
   describe("when user is logged in and redirect is not provided", () => {
     beforeEach(() => {
       createWrapper();
