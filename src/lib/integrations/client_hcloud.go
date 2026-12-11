@@ -58,6 +58,7 @@ type HCloudClient struct {
 	bucket  string
 	root    string
 	fetches singleflight.Group
+	copies  *hcloudCopies
 
 	instance    *AWSClient // Publishes and deletes functions on Lambda
 	instanceMux sync.Mutex
@@ -71,7 +72,21 @@ func HCloudLinks(root string) *HCloudClient {
 		root = path.Join(os.TempDir(), "stormkit")
 	}
 
-	return &HCloudClient{disk: newLocalDisk(), root: path.Join(root, hcloudPrefix)}
+	return newHCloudClient(&HCloudClient{disk: newLocalDisk(), root: path.Join(root, hcloudPrefix)})
+}
+
+// newHCloudClient starts removing the client's unused extracted copies.
+func newHCloudClient(c *HCloudClient) *HCloudClient {
+	c.copies = newHCloudCopies(c.root, workDirInUse)
+
+	go c.copies.sweepPeriodically(c.forgetCopy)
+
+	return c
+}
+
+// forgetCopy drops a removed copy's files from the in-memory cache.
+func (c *HCloudClient) forgetCopy(dir string) {
+	c.disk.files.dropPrefix(dir + "/")
 }
 
 // downloadLinks maps zip locations, such as hcloud:<bucket>/<key>.zip, to
@@ -161,12 +176,12 @@ func HCloud(args ClientArgs) (*HCloudClient, error) {
 		root = path.Join(os.TempDir(), "stormkit")
 	}
 
-	CachedHCloudClient = &HCloudClient{
+	CachedHCloudClient = newHCloudClient(&HCloudClient{
 		s3:     awscli,
 		disk:   newLocalDisk(),
 		bucket: settings.StorageBucket,
 		root:   path.Join(root, hcloudPrefix),
-	}
+	})
 
 	return CachedHCloudClient, nil
 }
@@ -248,6 +263,8 @@ func (c *HCloudClient) GetFile(args GetFileArgs) (*GetFileResult, error) {
 		return c.s3.getFile(GetFileArgs{Location: loc.bucket + "/" + loc.key})
 	}
 
+	defer c.copies.acquire(c.localDir(loc))()
+
 	dir, err := c.extract(loc)
 
 	if errors.Is(err, errHCloudArtifactMissing) {
@@ -274,6 +291,8 @@ func (c *HCloudClient) Invoke(args InvokeArgs) (*InvokeResult, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	defer c.copies.acquire(c.localDir(loc))()
 
 	dir, err := c.extract(loc)
 
