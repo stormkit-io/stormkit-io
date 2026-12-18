@@ -36,6 +36,7 @@ This tutorial guides you through the process of self-hosting Stormkit on Hetzner
 ### 4. Access the Server
 
 - Once the server is ready, copy the public IP address provided by Hetzner.
+- If the SSH port refuses connections just after the server is marked ready, wait briefly and retry. The [VPS provisioning measurements](https://nocthost.com/deploy-time) show when the port became reachable after creating a server on Hetzner.
 - SSH into the server using the command: `ssh root@<your-ip>`
 
 ### 5.Install Stormkit
