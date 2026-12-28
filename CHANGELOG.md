@@ -20,6 +20,18 @@
 
 - Savas Vedova <savas@stormkit.io>
 
+## v2026.12.28.1...v2026.12.28.2
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.28.1...v2026.12.28.2)
+
+### 🩹 Fixes
+
+- Ignore forwarded hosts that are not hosts ([7bc83fb](https://github.com/stormkit-io/stormkit-io/commit/7bc83fb))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.08.2...v2026.12.28.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.08.2...v2026.12.28.1)
