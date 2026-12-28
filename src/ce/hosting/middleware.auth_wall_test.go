@@ -1,8 +1,10 @@
 package hosting_test
 
 import (
+	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appconf"
@@ -183,4 +185,26 @@ func (s *AuthWallMiddlewareSuite) Test_LoginPage_MagicLink() {
 	s.NoError(err)
 	s.Contains(string(res.Data.([]byte)), "Email me a sign-in link")
 	s.Contains(string(res.Data.([]byte)), "/auth-wall/magic")
+}
+
+// Test_LoginPage_ForgedHostHeader_ReturnsToSite verifies that the login form
+// sends the visitor back to the site the wall protects, not to the domain in a
+// forged Host header.
+func (s *AuthWallMiddlewareSuite) Test_LoginPage_ForgedHostHeader_ReturnsToSite() {
+	req := s.request("all", http.Header{"X-Forwarded-Host": {"www.example.com"}})
+	req.Request.URL.Host = ""
+	req.Request.Host = "attacker.example"
+
+	res, err := hosting.WithAuthWall(req)
+	s.Require().NoError(err)
+
+	match := regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(string(res.Data.([]byte)))
+	s.Require().Len(match, 2)
+
+	form := authwall.Token{EnvID: types.ID(5)}.ParseForm(html.UnescapeString(match[1]))
+	s.Require().NotNil(form)
+
+	returnTo, err := url.Parse(form.ReturnTo)
+	s.Require().NoError(err)
+	s.Equal("www.example.com", returnTo.Host)
 }

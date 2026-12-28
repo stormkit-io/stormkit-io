@@ -2,6 +2,7 @@ package shttp_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/lib/config"
@@ -151,4 +152,58 @@ func (s *RemoteIPSuite) Test_RemoteIP_NoTrustProxy_LoopbackWithoutXFF() {
 
 func TestRemoteIPSuite(t *testing.T) {
 	suite.Run(t, new(RemoteIPSuite))
+}
+
+type RequestURLSuite struct {
+	suite.Suite
+}
+
+// newReq builds a request the way net/http parses an origin-form request
+// line: an empty URL host and the Host header in Request.Host.
+func (s *RequestURLSuite) newReq(host string, headers map[string]string) *shttp.RequestContext {
+	h := http.Header{}
+
+	for k, v := range headers {
+		h.Set(k, v)
+	}
+
+	return &shttp.RequestContext{
+		Request: &http.Request{
+			Host:   host,
+			Header: h,
+			URL:    &url.URL{Path: "/docs"},
+		},
+	}
+}
+
+func (s *RequestURLSuite) Test_URL_HostHeader() {
+	req := s.newReq("app.example.com", nil)
+
+	s.Equal("http://app.example.com/docs", req.URL().String())
+}
+
+// Test_URL_ForwardedHostWinsOverHost verifies that the URL carries the host
+// the site was picked with, so a forged Host header cannot end up in links.
+func (s *RequestURLSuite) Test_URL_ForwardedHostWinsOverHost() {
+	req := s.newReq("attacker.example", map[string]string{
+		"X-Forwarded-Host": "app.example.com",
+	})
+
+	s.Equal("app.example.com", req.URL().Host)
+}
+
+// Test_URL_AbsoluteFormIgnoresRequestURIHost verifies that an absolute request
+// URI (GET https://attacker.example/ HTTP/1.1) does not set the URL host.
+func (s *RequestURLSuite) Test_URL_AbsoluteFormIgnoresRequestURIHost() {
+	req := s.newReq("attacker.example", map[string]string{
+		"X-Forwarded-Host": "app.example.com",
+	})
+
+	req.Request.URL.Host = "attacker.example"
+
+	s.Equal("app.example.com", req.URL().Host)
+}
+
+func TestRequestURLSuite(t *testing.T) {
+	suite.Run(t, new(RequestURLSuite))
 }

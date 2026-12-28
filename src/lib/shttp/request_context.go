@@ -79,7 +79,9 @@ func (r *RequestContext) Vars() map[string]string {
 	return mux.Vars(r.Request)
 }
 
-// URL returns the current request's url.
+// URL returns the current request's url. Its host is HostName(), the same
+// host hosting picks the site with, so links built from it always point back
+// to that site, whatever the Host header or an absolute request URI says.
 func (r *RequestContext) URL() *url.URL {
 	if r.Request == nil {
 		return &url.URL{}
@@ -94,8 +96,8 @@ func (r *RequestContext) URL() *url.URL {
 		u.Scheme = "http"
 	}
 
-	if u.Host == "" {
-		u.Host = r.Request.Host
+	if host := r.HostName(); host != "" {
+		u.Host = host
 	}
 
 	return u

@@ -376,6 +376,29 @@ func (s *WithSKAuthMagicLinkSuite) Test_Verify_Success() {
 	s.Equal(buildconf.SessionCookieName, res.Cookies[0].Name)
 }
 
+// Test_Request_ForgedHostHeader_LinkPointsToSite verifies that a request whose
+// site comes from X-Forwarded-Host and whose Host header names another domain
+// gets a magic link to the site, not to the domain in the Host header.
+func (s *WithSKAuthMagicLinkSuite) Test_Request_ForgedHostHeader_LinkPointsToSite() {
+	env, err := s.setupEnv()
+	s.Require().NoError(err)
+
+	req := s.magicRequest(s.hostFor(env.ID), "/_stormkit/auth/magic?email=victim@example.com")
+	req.Request.URL.Host = ""
+	req.Request.Host = "attacker.example"
+	req.Request.Header.Set("X-Forwarded-Host", "my.example.com")
+
+	res, err := hosting.ServeAuth(req)
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusCreated, res.Status)
+
+	emails, err := buildconf.MailerStore().Emails(context.Background(), env.ID)
+	s.Require().NoError(err)
+	s.Require().Len(emails, 1)
+	s.Contains(emails[0].Body, "https://my.example.com/_stormkit/auth/magic?token=")
+	s.NotContains(emails[0].Body, "attacker.example")
+}
+
 // Test_Verify_UIDClaimIsUUID confirms the session JWT carries the user's
 // UUID (not the internal numeric id) in the uid claim, which is what gets
 // forwarded to backend apps as the X-User-Id header.
