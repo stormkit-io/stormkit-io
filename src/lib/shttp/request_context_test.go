@@ -204,6 +204,36 @@ func (s *RequestURLSuite) Test_URL_AbsoluteFormIgnoresRequestURIHost() {
 	s.Equal("app.example.com", req.URL().Host)
 }
 
+// Test_HostName_SkipsInvalidForwardedHost verifies that a forwarded host that
+// would put a user part and another host into a link is ignored.
+func (s *RequestURLSuite) Test_HostName_SkipsInvalidForwardedHost() {
+	req := s.newReq("app.stormkit.dev", map[string]string{
+		"X-Forwarded-Host": "app--production--@evil.example.net/.stormkit.dev",
+	})
+
+	s.Equal("app.stormkit.dev", req.HostName())
+	s.Equal("http://app.stormkit.dev/docs", req.URL().String())
+}
+
+func (s *RequestURLSuite) Test_HostName_NoValidHost() {
+	req := s.newReq("evil.example@app.stormkit.dev", nil)
+
+	s.Equal("", req.HostName())
+}
+
+func (s *RequestURLSuite) Test_IsValidHost() {
+	valid := []string{"app.example.com", "app--production.stormkit.dev", "localhost:8080", "127.0.0.1:443", "[::1]:8080", "my_service"}
+	invalid := []string{"", "a@b.com", "a.com/x", "a.com?x", "a.com#x", `a.com\x`, "a.com, b.com", "a%2Fb.com", "a .com"}
+
+	for _, host := range valid {
+		s.True(shttp.IsValidHost(host), host)
+	}
+
+	for _, host := range invalid {
+		s.False(shttp.IsValidHost(host), host)
+	}
+}
+
 func TestRequestURLSuite(t *testing.T) {
 	suite.Run(t, new(RequestURLSuite))
 }

@@ -221,7 +221,7 @@ func hostFromContext(req *shttp.RequestContext) *Host {
 		Request: req,
 	}
 
-	domain := utils.GetString(req.HostName(), req.Host)
+	domain := req.HostName()
 
 	// Optimistic guess from the host name alone: a custom domain can sit under
 	// the dev domain (www.example.org when the dev domain is example.org), and

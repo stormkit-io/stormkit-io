@@ -161,25 +161,47 @@ func (r *RequestContext) Headers() http.Header {
 	return r.Request.Header
 }
 
-// HostName returns the host name from the request.
+// HostName returns the host name from the request: the X-Forwarded-Host
+// header, the Host header or the URL host, the first that is a valid host.
+// Links are built from it, so a value that could carry a user, a path or
+// another host into a URL (app--env--@evil.example/.stormkit.dev) is skipped.
 func (r *RequestContext) HostName() string {
 	if r.Request == nil {
 		return ""
 	}
 
-	// Check the X-Forwarded-Host header first (commonly used by proxies)
-	host := r.Request.Header.Get("X-Forwarded-Host")
+	candidates := []string{r.Request.Header.Get("X-Forwarded-Host"), r.Request.Host}
 
-	// If X-Forwarded-Host is empty, use the Host header
-	if host == "" {
-		host = r.Request.Host
+	if r.Request.URL != nil {
+		candidates = append(candidates, r.Request.URL.Host)
 	}
 
-	if host == "" {
-		return r.Request.URL.Host
+	for _, host := range candidates {
+		if IsValidHost(host) {
+			return host
+		}
 	}
 
-	return host
+	return ""
+}
+
+// IsValidHost reports whether host is a non-empty host name, IPv4 or
+// bracketed IPv6 address, with an optional port, and nothing else.
+func IsValidHost(host string) bool {
+	if host == "" {
+		return false
+	}
+
+	for _, c := range host {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '-', c == '.', c == '_', c == ':', c == '[', c == ']':
+		default:
+			return false
+		}
+	}
+
+	return true
 }
 
 // Post parses the request body and returns the post data.
