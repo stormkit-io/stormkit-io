@@ -1,5 +1,21 @@
 # Changelog
 
+## v2026.12.08.2...v2026.12.28.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.08.2...v2026.12.28.1)
+
+### 🩹 Fixes
+
+- Build request urls from the site's host ([4309557](https://github.com/stormkit-io/stormkit-io/commit/4309557))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.08.2 ([abc43db](https://github.com/stormkit-io/stormkit-io/commit/abc43db))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.08.1...v2026.12.08.2
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.08.1...v2026.12.08.2)
