@@ -5,12 +5,16 @@ import (
 	"testing"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/apikey"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/oauth/github"
 	publicapiv1 "github.com/stormkit-io/stormkit-io/src/ce/api/public/v1"
 	"github.com/stormkit-io/stormkit-io/src/lib/database/databasetest"
 	"github.com/stormkit-io/stormkit-io/src/lib/factory"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp/shttptest"
 	"github.com/stormkit-io/stormkit-io/src/lib/types"
+	"github.com/stormkit-io/stormkit-io/src/lib/utils"
+	"github.com/stormkit-io/stormkit-io/src/mocks"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -18,16 +22,28 @@ type HandlerAppCreateSuite struct {
 	suite.Suite
 	*factory.Factory
 
-	conn databasetest.TestDB
+	conn     databasetest.TestDB
+	ghClient *mocks.GithubClient
 }
 
 func (s *HandlerAppCreateSuite) BeforeTest(suiteName, _ string) {
 	s.conn = databasetest.InitTx(suiteName)
 	s.Factory = factory.New(s.conn)
+	s.ghClient = &mocks.GithubClient{}
+	github.DefaultGithubClient = s.ghClient
 }
 
 func (s *HandlerAppCreateSuite) AfterTest(_, _ string) {
 	s.conn.CloseTx()
+	github.DefaultGithubClient = nil
+}
+
+// allowRepo makes GitHub report that the user can read owner/name.
+func (s *HandlerAppCreateSuite) allowRepo(owner, name string) {
+	s.ghClient.On("GetRepo", mock.Anything, owner, name).Return(&github.Repository{
+		Private:     utils.Ptr(true),
+		Permissions: map[string]bool{"pull": true},
+	}, nil, nil).Once()
 }
 
 func (s *HandlerAppCreateSuite) handler() http.Handler {
@@ -51,6 +67,8 @@ func (s *HandlerAppCreateSuite) teamKey() (string, *factory.MockUser) {
 func (s *HandlerAppCreateSuite) Test_Success() {
 	keyValue, usr := s.teamKey()
 
+	s.allowRepo("owner", "my-repo")
+
 	response := shttptest.RequestWithHeaders(
 		s.handler(),
 		shttp.MethodPost,
@@ -73,6 +91,32 @@ func (s *HandlerAppCreateSuite) Test_Success() {
 	s.Equal(usr.DefaultTeamID.String(), appData["teamId"])
 	s.NotEmpty(appData["id"])
 	s.NotEmpty(appData["displayName"])
+}
+
+// Test_GithubRepo_NoAccess verifies that a GitHub repository the key's user
+// cannot read with their own GitHub account is refused.
+func (s *HandlerAppCreateSuite) Test_GithubRepo_NoAccess() {
+	keyValue, _ := s.teamKey()
+
+	s.ghClient.On("GetRepo", mock.Anything, "victim-org", "secret-app").
+		Return(nil, &github.Response{Response: &http.Response{StatusCode: http.StatusNotFound}}, nil).
+		Once()
+
+	response := shttptest.RequestWithHeaders(
+		s.handler(),
+		shttp.MethodPost,
+		"/v1/app",
+		map[string]any{
+			"repo":     "victim-org/secret-app",
+			"provider": "github",
+		},
+		map[string]string{
+			"Authorization": keyValue,
+		},
+	)
+
+	s.Equal(http.StatusBadRequest, response.Code)
+	s.JSONEq(`{"errors":["`+github.ErrRepoNoAccess.Error()+`"]}`, response.String())
 }
 
 // Test_Success_WithDisplayName verifies that a custom displayName is persisted.
@@ -170,6 +214,8 @@ func (s *HandlerAppCreateSuite) Test_Success_UserScopedKey() {
 		"EnvID":  types.ID(0),
 		"UserID": usr.ID,
 	})
+
+	s.allowRepo("owner", "my-repo")
 
 	response := shttptest.RequestWithHeaders(
 		s.handler(),

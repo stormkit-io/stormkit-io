@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/oauth/github"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/user"
 	"github.com/stormkit-io/stormkit-io/src/ee/api/audit"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
@@ -56,6 +57,20 @@ func handlerAppCreate(req *RequestContext) *shttp.Response {
 
 	if errs := app.Validate(myApp); len(errs) > 0 {
 		return shttp.BadRequest(map[string]any{"errors": errs})
+	}
+
+	if strings.HasPrefix(myApp.Repo, "github/") {
+		canRead, err := github.CanReadRepo(req.Context(), userID, myApp.Repo)
+
+		if err != nil {
+			return shttp.Error(err)
+		}
+
+		if !canRead {
+			return shttp.BadRequest(map[string]any{
+				"errors": []string{github.ErrRepoNoAccess.Error()},
+			})
+		}
 	}
 
 	if _, err := app.NewStore().InsertApp(req.Context(), myApp); err != nil {

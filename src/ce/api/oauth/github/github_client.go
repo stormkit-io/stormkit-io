@@ -30,6 +30,7 @@ type GithubClient interface {
 	ListRepos(context.Context, *ListOptions) (*ListRepositories, *Response, error)
 	ListUserInstallations(context.Context, *ListOptions) ([]*Installation, *Response, error)
 	GetUser(context.Context, string) (*User, *Response, error)
+	GetRepo(ctx context.Context, owner, repo string) (*Repository, *Response, error)
 
 	// Custom methods
 	UserProfile() (*oauth.User, error)
@@ -51,6 +52,12 @@ func (gc *githubClient) ListUserInstallations(ctx context.Context, opts *github.
 
 func (gc *githubClient) GetUser(ctx context.Context, login string) (*User, *Response, error) {
 	return gc.Users.Get(ctx, login)
+}
+
+// GetRepo returns the repository as the client's user sees it, including
+// that user's permissions on it.
+func (gc *githubClient) GetRepo(ctx context.Context, owner, repo string) (*Repository, *Response, error) {
+	return gc.Repositories.Get(ctx, owner, repo)
 }
 
 // ListEmails lists the emails of a given user.

@@ -93,6 +93,20 @@ func handlerAppInsert(req *user.RequestContext) *shttp.Response {
 		}
 	}
 
+	if strings.HasPrefix(myApp.Repo, "github/") {
+		canRead, err := github.CanReadRepo(req.Context(), req.User.ID, myApp.Repo)
+
+		if err != nil {
+			return shttp.Error(err)
+		}
+
+		if !canRead {
+			return shttp.ValidationError(&shttperr.ValidationError{
+				Errors: map[string]string{"repo": github.ErrRepoNoAccess.Error()},
+			})
+		}
+	}
+
 	if _, err := app.NewStore().InsertApp(req.Context(), myApp); err != nil {
 		return shttp.Error(err)
 	}

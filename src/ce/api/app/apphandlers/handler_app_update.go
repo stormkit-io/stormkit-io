@@ -5,6 +5,7 @@ import (
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/appcache"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/oauth/github"
 	"github.com/stormkit-io/stormkit-io/src/ee/api/audit"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp/shttperr"
@@ -51,6 +52,23 @@ func handlerAppUpdate(req *app.RequestContext) *shttp.Response {
 
 	if err := req.App.Validate(); err != nil {
 		return shttp.ValidationError(err)
+	}
+
+	// Renaming an app must not require GitHub access, so only a new repository is checked.
+	repoChanged := !strings.EqualFold(repo, req.App.Repo)
+
+	if repoChanged && strings.HasPrefix(req.App.Repo, "github/") {
+		canRead, err := github.CanReadRepo(req.Context(), req.User.ID, req.App.Repo)
+
+		if err != nil {
+			return shttp.Error(err)
+		}
+
+		if !canRead {
+			return shttp.ValidationError(&shttperr.ValidationError{
+				Errors: map[string]string{"repo": github.ErrRepoNoAccess.Error()},
+			})
+		}
 	}
 
 	if err := app.NewStore().UpdateApp(req.Context(), req.App); err != nil {
