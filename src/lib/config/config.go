@@ -299,6 +299,11 @@ type Config struct {
 	// compressed responses are capped.
 	HTMLInspectMaxBytes int64
 
+	// MaxUploadBytes caps the size of a zip uploaded for a deployment, across
+	// all its chunks. Set in megabytes with STORMKIT_MAX_UPLOAD_MB; defaults
+	// to 250.
+	MaxUploadBytes int64
+
 	HTTPTimeouts     *HttpTimeoutsConfig
 	DbConfigTimeouts *DbConfigTimeouts
 }
@@ -388,7 +393,8 @@ func New() *Config {
 		TrustedProxies:    ParseTrustedProxies(os.Getenv("STORMKIT_TRUSTED_PROXIES")),
 		ProxyLocalDial:    !isFalseString(os.Getenv("STORMKIT_PROXY_LOCAL_DIAL")),
 
-		HTMLInspectMaxBytes: htmlInspectMaxBytes(os.Getenv("STORMKIT_HTML_INSPECT_MAX_MB")),
+		HTMLInspectMaxBytes: megabytes("STORMKIT_HTML_INSPECT_MAX_MB", 10, 1024),
+		MaxUploadBytes:      megabytes("STORMKIT_MAX_UPLOAD_MB", 250, 100*1024),
 
 		HTTPTimeouts: &HttpTimeoutsConfig{
 			ReadTimeout:       getDuration(os.Getenv("STORMKIT_HTTP_READ_TIMEOUT"), 30*time.Second),
@@ -828,16 +834,14 @@ func getInt(val string, def int) int {
 	return valInt
 }
 
-// htmlInspectMaxBytes converts STORMKIT_HTML_INSPECT_MAX_MB to bytes. Empty,
-// zero, negative and oversized values fall back to the default of 10 MB, so a
-// typo cannot turn snippet injection off for every site.
-func htmlInspectMaxBytes(val string) int64 {
-	const defaultMB, maxMB = 10, 1024
-
-	mb := getInt(val, defaultMB)
+// megabytes reads the environment variable name as a number of megabytes and
+// returns it in bytes. Empty, zero, negative and oversized values fall back to
+// defaultMB, so a typo cannot turn a limit off.
+func megabytes(name string, defaultMB, maxMB int) int64 {
+	mb := getInt(os.Getenv(name), defaultMB)
 
 	if mb < 1 || mb > maxMB {
-		slog.Errorf("STORMKIT_HTML_INSPECT_MAX_MB must be between 1 and %d, using %d", maxMB, defaultMB)
+		slog.Errorf("%s must be between 1 and %d, using %d", name, maxMB, defaultMB)
 		mb = defaultMB
 	}
 

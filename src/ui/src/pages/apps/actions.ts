@@ -143,13 +143,12 @@ export const deploy = ({
     }
 
     const file = files[0]; // Assume only one file is uploaded
-    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    const chunkCount = Math.max(Math.ceil(file.size / CHUNK_SIZE), 1);
     const fileId = `${app.id}-${Date.now()}`; // Unique file ID
 
-    const promises: Promise<DeployAPIResponse>[] = [];
     const limit = pLimit(3); // Limit the number of concurrent uploads
 
-    for (let i = 0; i < totalChunks; i++) {
+    const uploadChunk = (i: number) => {
       const start = i * CHUNK_SIZE;
       const end = Math.min(start + CHUNK_SIZE, file.size);
       const chunk = file.slice(start, end);
@@ -162,30 +161,24 @@ export const deploy = ({
       formData.append("publish", config?.publish ? "true" : "false");
       formData.append("files", chunk, file.name);
 
-      promises.push(
-        limit(() =>
-          api.upload<DeployAPIResponse>("/app/deploy", {
-            body: formData,
-            headers: {
-              "X-File-ID": fileId,
-              "X-Chunked-Upload": totalChunks > 0 ? "true" : "false",
-              "X-Total-Chunks": Math.max(totalChunks, 1).toString(),
-              "X-Chunk-Index": i.toString(),
-            },
-          }),
-        ),
-      );
-    }
+      return api.upload<DeployAPIResponse>("/app/deploy", {
+        body: formData,
+        headers: {
+          "X-File-ID": fileId,
+          "X-Total-Chunks": chunkCount.toString(),
+          "X-Chunk-Index": i.toString(),
+        },
+      });
+    };
 
-    return Promise.all(promises)
-      .then(res => {
-        // Return the response with the deployment id
-        for (let i = 0; i < res.length; i++) {
-          if (res[i].id) {
-            return res[i];
-          }
-        }
-      })
+    const firstChunks = Array.from({ length: chunkCount - 1 }, (_, i) =>
+      limit(() => uploadChunk(i)),
+    );
+
+    // The server deploys the upload when the last chunk arrives, so it is
+    // sent only after every other chunk is saved.
+    return Promise.all(firstChunks)
+      .then(() => uploadChunk(chunkCount - 1))
       .catch(handleUploadError)
       .finally(() => {
         setLoading(false);

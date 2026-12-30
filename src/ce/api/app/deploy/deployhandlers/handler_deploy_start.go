@@ -1,14 +1,21 @@
 package deployhandlers
 
 import (
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
@@ -82,35 +89,63 @@ func handlerDeployStart(req *app.RequestContext) *shttp.Response {
 	}
 }
 
-const maxUploadSize = 10 << 20     // 10 MB
-const uploadMemoryLimit = 10 << 20 // 10 MB
+// maxChunkSize caps a single chunk request. The dashboard sends 4 MB chunks.
+const maxChunkSize = 10 << 20
 
 func deployZip(req *app.RequestContext) *shttp.Response {
-	if config.IsStormkitCloud() && req.ContentLength > maxUploadSize {
+	if req.ContentLength > maxChunkSize+1<<20 {
 		return shttp.BadRequest(map[string]any{
-			"error": "You can upload maximum 100MB at a time.",
+			"error": "A chunk can be maximum 10MB.",
 		})
 	}
 
-	if err := req.ParseMultipartForm(uploadMemoryLimit); err != nil {
+	// Cap the body as it is read too, since Content-Length can be absent.
+	req.Body = http.MaxBytesReader(nil, req.Body, maxChunkSize+1<<20)
+
+	if err := req.ParseMultipartForm(maxChunkSize); err != nil {
 		return shttp.BadRequest(map[string]any{
 			"error": err.Error(),
 		})
 	}
 
-	tmpDir, res := uploadFile(req)
-
-	// Make sure to remove the tmpDir after processing
-	if tmpDir != "" || (res != nil && res.Status != http.StatusOK) {
-		defer os.RemoveAll(tmpDir)
-	}
+	upload, res := newChunkedUpload(req)
 
 	if res != nil {
 		return res
 	}
 
-	zipFilePath := path.Join(tmpDir, "sk-client.zip")
-	unzipDir := path.Join(tmpDir, "app")
+	go uploadSweeper.sweep()
+
+	files := req.MultipartForm.File["files"]
+
+	if len(files) != 1 {
+		return shttp.BadRequest(map[string]any{
+			"error": "Please upload only one zip file.",
+		})
+	}
+
+	if err := upload.save(files[0]); err != nil {
+		os.RemoveAll(upload.dir)
+		return shttp.Error(err)
+	}
+
+	if !upload.isLast() {
+		return &shttp.Response{
+			Status: http.StatusOK,
+			Data: map[string]any{
+				"message": fmt.Sprintf("Chunk %d uploaded successfully", upload.index),
+			},
+		}
+	}
+
+	defer os.RemoveAll(upload.dir)
+
+	if res := upload.assemble(); res != nil {
+		return res
+	}
+
+	zipFilePath := path.Join(upload.dir, "sk-client.zip")
+	unzipDir := path.Join(upload.dir, "app")
 
 	if err := os.MkdirAll(unzipDir, os.ModePerm); err != nil {
 		return shttp.Error(err, fmt.Sprintf("error while creating unzip dir: %s", err.Error()))
@@ -126,6 +161,14 @@ func deployZip(req *app.RequestContext) *shttp.Response {
 		return shttp.BadRequest(map[string]any{
 			"error": "The uploaded file is either not a zip file, or it is corrupt.",
 		})
+	}
+
+	if err := file.CheckSymlinks(unzipDir); errors.Is(err, file.ErrUnsafeSymlink) {
+		return shttp.BadRequest(map[string]any{
+			"error": "The uploaded archive contains a symlink that is absolute or points outside the archive.",
+		})
+	} else if err != nil {
+		return shttp.Error(err)
 	}
 
 	env, err := buildconf.NewStore().EnvironmentByID(req.Context(), req.EnvID)
@@ -225,111 +268,168 @@ func deployZip(req *app.RequestContext) *shttp.Response {
 	}
 }
 
-func uploadFile(req *app.RequestContext) (string, *shttp.Response) {
+// chunkedUpload is one chunk request of a zip upload. The dashboard sends the
+// chunks before the last in parallel and the last one once they are all saved,
+// so only the request with the last chunk assembles and deploys the upload.
+type chunkedUpload struct {
+	// dir is derived from the environment and a hash of X-File-ID, never from
+	// the header itself, so a client cannot point it elsewhere.
+	dir   string
+	index int
+	total int
+}
+
+// newChunkedUpload validates the chunk headers. X-Total-Chunks and
+// X-Chunk-Index default to a single chunk.
+func newChunkedUpload(req *app.RequestContext) (*chunkedUpload, *shttp.Response) {
 	fileID := req.Header.Get("X-File-ID")
 
 	if fileID == "" {
-		return "", shttp.BadRequest(map[string]any{
+		return nil, shttp.BadRequest(map[string]any{
 			"error": "Missing X-File-ID header.",
 		})
 	}
 
-	// Create a temporary directory
-	tmpDir := path.Join(os.TempDir(), fmt.Sprintf("u-%s", fileID))
+	maxChunks := max(1, int(config.Get().MaxUploadBytes>>20))
+	total, err := strconv.Atoi(utils.GetString(req.Header.Get("X-Total-Chunks"), "1"))
 
-	if err := os.MkdirAll(tmpDir, os.ModePerm); err != nil {
-		return "", shttp.Error(err)
-	}
-
-	files := req.MultipartForm.File["files"]
-
-	if len(files) != 1 {
-		return "", shttp.BadRequest(map[string]any{
-			"error": "Please upload only one zip file.",
+	if err != nil || total < 1 || total > maxChunks {
+		return nil, shttp.BadRequest(map[string]any{
+			"error": fmt.Sprintf("X-Total-Chunks must be between 1 and %d.", maxChunks),
 		})
 	}
 
-	return handleChunkedUpload(req, tmpDir, files[0])
+	index, err := strconv.Atoi(utils.GetString(req.Header.Get("X-Chunk-Index"), "0"))
+
+	if err != nil || index < 0 || index >= total {
+		return nil, shttp.BadRequest(map[string]any{
+			"error": "X-Chunk-Index must be between 0 and X-Total-Chunks - 1.",
+		})
+	}
+
+	name := fmt.Sprintf("u-%s-%x", req.EnvID.String(), sha256.Sum256([]byte(fileID)))
+
+	return &chunkedUpload{
+		dir:   filepath.Join(os.TempDir(), name),
+		index: index,
+		total: total,
+	}, nil
 }
 
-// handleChunkedUpload processes chunked uploads.
-func handleChunkedUpload(req *app.RequestContext, tmpDir string, file *multipart.FileHeader) (string, *shttp.Response) {
-	// Parse metadata from headers
-	chunkIndex := utils.StringToInt(req.Header.Get("X-Chunk-Index"))
-	totalChunks := utils.GetInt(utils.StringToInt(req.Header.Get("X-Total-Chunks")), 1)
-
-	// Save the chunk to a temporary file
-	chunkFilePath := filepath.Join(tmpDir, fmt.Sprintf("chunk-%d", chunkIndex))
-	chunkFile, err := os.Create(chunkFilePath)
-
-	if err != nil {
-		return "", shttp.Error(err)
-	}
-
-	defer chunkFile.Close()
-
-	uploadedChunk, err := file.Open()
-
-	if err != nil {
-		return "", shttp.Error(err)
-	}
-
-	defer uploadedChunk.Close()
-
-	if _, err := io.Copy(chunkFile, uploadedChunk); err != nil {
-		return "", shttp.Error(err)
-	}
-
-	// List all uploaded chunks for debugging purposes
-	chunks, err := os.ReadDir(tmpDir)
-
-	if err != nil {
-		return "", shttp.Error(err)
-	}
-
-	// Check if all chunks are uploaded
-	if len(chunks) == totalChunks {
-		if err := assembleChunks(tmpDir, totalChunks); err != nil {
-			return "", shttp.Error(err)
-		}
-
-		return tmpDir, nil
-	}
-
-	return "", &shttp.Response{
-		Status: http.StatusOK,
-		Data: map[string]any{
-			"message": fmt.Sprintf("Chunk %d uploaded successfully", chunkIndex),
-		},
-	}
+func (u *chunkedUpload) isLast() bool {
+	return u.index == u.total-1
 }
 
-// assembleChunks combines all chunks into the final file.
-func assembleChunks(chunkDir string, totalChunks int) error {
-	finalFilePath := filepath.Join(chunkDir, "sk-client.zip")
-	finalFile, err := os.Create(finalFilePath)
+func (u *chunkedUpload) chunkPath(i int) string {
+	return filepath.Join(u.dir, fmt.Sprintf("chunk-%d", i))
+}
+
+// save writes the uploaded chunk to the upload directory.
+func (u *chunkedUpload) save(fh *multipart.FileHeader) error {
+	if err := os.MkdirAll(u.dir, 0o700); err != nil {
+		return err
+	}
+
+	src, err := fh.Open()
 
 	if err != nil {
 		return err
 	}
 
-	defer finalFile.Close()
+	defer src.Close()
 
-	for i := range totalChunks {
-		chunkFilePath := filepath.Join(chunkDir, fmt.Sprintf("chunk-%d", i))
-		chunkFile, err := os.Open(chunkFilePath)
+	dst, err := os.Create(u.chunkPath(u.index))
 
-		if err != nil {
-			return err
+	if err != nil {
+		return err
+	}
+
+	defer dst.Close()
+
+	_, err = io.Copy(dst, src)
+	return err
+}
+
+// assemble joins the chunks into sk-client.zip, refusing an upload with a
+// missing chunk or one larger than STORMKIT_MAX_UPLOAD_MB.
+func (u *chunkedUpload) assemble() *shttp.Response {
+	limit := config.Get().MaxUploadBytes
+	dst, err := os.Create(filepath.Join(u.dir, "sk-client.zip"))
+
+	if err != nil {
+		return shttp.Error(err)
+	}
+
+	defer dst.Close()
+
+	written := int64(0)
+
+	for i := range u.total {
+		src, err := os.Open(u.chunkPath(i))
+
+		if errors.Is(err, fs.ErrNotExist) {
+			return shttp.BadRequest(map[string]any{
+				"error": fmt.Sprintf("Chunk %d is missing. Send the last chunk after all others are uploaded.", i),
+			})
 		}
 
-		_, err = io.Copy(finalFile, chunkFile)
-		chunkFile.Close()
+		if err != nil {
+			return shttp.Error(err)
+		}
+
+		n, err := io.Copy(dst, io.LimitReader(src, limit-written+1))
+		src.Close()
 
 		if err != nil {
-			return err
+			return shttp.Error(err)
+		}
+
+		if written += n; written > limit {
+			return shttp.BadRequest(map[string]any{
+				"error": fmt.Sprintf("You can upload maximum %dMB.", limit>>20),
+			})
 		}
 	}
 
 	return nil
+}
+
+// uploadSweeper removes upload directories abandoned before their last chunk.
+var uploadSweeper = &staleUploadSweeper{}
+
+type staleUploadSweeper struct {
+	mu      sync.Mutex
+	lastRun time.Time
+}
+
+var uploadDirPattern = regexp.MustCompile(`^u-[0-9]+-[0-9a-f]{64}$`)
+
+// sweep runs at most every 10 minutes and removes upload directories that
+// have not received a chunk for an hour.
+func (s *staleUploadSweeper) sweep() {
+	s.mu.Lock()
+
+	if time.Since(s.lastRun) < 10*time.Minute {
+		s.mu.Unlock()
+		return
+	}
+
+	s.lastRun = time.Now()
+	s.mu.Unlock()
+
+	entries, err := os.ReadDir(os.TempDir())
+
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() || !uploadDirPattern.MatchString(entry.Name()) {
+			continue
+		}
+
+		if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+			os.RemoveAll(filepath.Join(os.TempDir(), entry.Name()))
+		}
+	}
 }

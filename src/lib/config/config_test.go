@@ -32,6 +32,7 @@ func (s *PackageSuite) AfterTest(_, _ string) {
 	os.Unsetenv("STORMKIT_PROXY_LOCAL_DIAL")
 	os.Unsetenv("STORMKIT_TRUSTED_PROXIES")
 	os.Unsetenv("STORMKIT_HTML_INSPECT_MAX_MB")
+	os.Unsetenv("STORMKIT_MAX_UPLOAD_MB")
 }
 
 func (s *PackageSuite) Test_HTTPTimeouts_Defaults() {
@@ -95,6 +96,20 @@ func (s *PackageSuite) Test_HTMLInspectMaxBytes() {
 	for _, v := range []string{"0", "-1", "1025", "99999999999999", "ten"} {
 		os.Setenv("STORMKIT_HTML_INSPECT_MAX_MB", v)
 		s.Equal(int64(10<<20), config.New().HTMLInspectMaxBytes, v)
+	}
+}
+
+// Test_MaxUploadBytes verifies the value is read in megabytes and that empty,
+// zero, negative, oversized and unparsable values use the default of 250 MB.
+func (s *PackageSuite) Test_MaxUploadBytes() {
+	s.Equal(int64(250<<20), config.New().MaxUploadBytes)
+
+	os.Setenv("STORMKIT_MAX_UPLOAD_MB", "1024")
+	s.Equal(int64(1024<<20), config.New().MaxUploadBytes)
+
+	for _, v := range []string{"0", "-1", "102401", "ten"} {
+		os.Setenv("STORMKIT_MAX_UPLOAD_MB", v)
+		s.Equal(int64(250<<20), config.New().MaxUploadBytes, v)
 	}
 }
 

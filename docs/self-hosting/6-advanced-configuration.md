@@ -85,6 +85,14 @@ To inject [snippets](/docs/features/snippets) and to detect the analytics script
 | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `STORMKIT_HTML_INSPECT_MAX_MB` | `10`    | Largest size, in megabytes after decompression, that Stormkit decompresses a compressed HTML response to. Uncompressed responses are not capped. Must be between `1` and `1024`; empty, `0` or out-of-range values use the default. |
 
+## Zip Uploads
+
+A zip deployment uploaded from the dashboard is sent in chunks of 4 MB and assembled on the API server. Uploads larger than the limit below are refused. A single chunk can be at most 10 MB, and one upload can have at most one chunk per megabyte of the limit.
+
+| Variable                 | Default | Description                                                                                                                                            |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `STORMKIT_MAX_UPLOAD_MB` | `250`   | Largest zip, in megabytes, that can be uploaded for a deployment. Must be between `1` and `102400`; empty, `0` or out-of-range values use the default. |
+
 ## HTTP Timeouts
 
 The following environment variables control the HTTP server timeouts. Values are parsed as Go duration strings; you should include a unit suffix (e.g. `30s`, `1m`, `500ms`). Bare integers without a unit (e.g. `30`) are interpreted as nanoseconds (e.g. `30` → `30ns`), which results in an extremely short timeout and is almost never desired. When unset, the defaults shown below are used.
