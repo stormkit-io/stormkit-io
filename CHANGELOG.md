@@ -1,5 +1,25 @@
 # Changelog
 
+## v2026.12.28.2...v2026.12.31.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.28.2...v2026.12.31.1)
+
+### 🩹 Fixes
+
+- Check github repo access on app create ([85c44f6](https://github.com/stormkit-io/stormkit-io/commit/85c44f6))
+
+### 📖 Documentation
+
+- Note self-hosted instances are single-tenant ([5de0a35](https://github.com/stormkit-io/stormkit-io/commit/5de0a35))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.28.1 ([de288c6](https://github.com/stormkit-io/stormkit-io/commit/de288c6))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.08.2...v2026.12.28.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.08.2...v2026.12.28.1)
