@@ -11,6 +11,8 @@ description: Learn how to manage user access to your self-hosted Stormkit instan
 
 User management allows administrators to control who can sign up and access your self-hosted Stormkit instance. This feature provides fine-grained control over user registrations, making it ideal for organizations that need to restrict access to specific team members or domains.
 
+A self-hosted instance is designed for a single organization (single-tenant). Use the sign-up modes below to limit access to the people in your organization.
+
 ## Accessing User Management
 
 To access the user management configuration:
