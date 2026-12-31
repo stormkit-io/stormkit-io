@@ -487,6 +487,35 @@ func (pm *ProcessManager) ReapOrphans(grace time.Duration) int {
 	return reaped
 }
 
+// WorkDirInUse reports whether a server that has not been stopped runs from
+// dir or a folder inside it.
+func (pm *ProcessManager) WorkDirInUse(dir string) bool {
+	pm.spawnedMux.Lock()
+	candidates := make([]*Service, 0, len(pm.spawned))
+
+	for s := range pm.spawned {
+		candidates = append(candidates, s)
+	}
+
+	pm.spawnedMux.Unlock()
+
+	for _, s := range candidates {
+		if s.workDir != dir && !strings.HasPrefix(s.workDir, dir+"/") {
+			continue
+		}
+
+		s.mu.Lock()
+		running := !s.killed
+		s.mu.Unlock()
+
+		if running {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (pm *ProcessManager) QueueLog(args *InvokeArgs, data string) {
 	if args.QueueLog == nil {
 		return

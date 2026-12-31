@@ -37,6 +37,16 @@ func Processes() *ProcessManager {
 	return processes
 }
 
+// workDirInUse reports whether a server started from a start command runs
+// from dir. It does not start a process manager when none exists yet.
+func workDirInUse(dir string) bool {
+	processesMux.Lock()
+	pm := processes
+	processesMux.Unlock()
+
+	return pm != nil && pm.WorkDirInUse(dir)
+}
+
 var localMJS = template.Must(template.New("mjs").Parse(strings.Join(strings.Fields(`
 	const log = (r) => r && console.log(JSON.stringify(r)) || process.exit(0);
 	const err = (e) => console.log({ body: e && e.message ? e.message : e, status: 500 }) || process.exit(1);
