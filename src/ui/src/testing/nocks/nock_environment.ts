@@ -39,14 +39,14 @@ interface FetchStatusProps {
   appId: string;
   envId: string;
   status?: number;
-  response?: { status: number };
+  response?: { kind: string; healthy: boolean; status?: number };
 }
 
 export const mockFetchStatus = ({
   appId,
   envId,
   status = 200,
-  response = { status: 200 },
+  response = { kind: "static", healthy: true },
 }: FetchStatusProps) =>
   nock(endpoint).post(`/app/proxy`, { appId, envId }).reply(status, response);
 

@@ -53,7 +53,7 @@ describe("~/pages/apps/[id]/environments/_components/EnvironmentStatus.tsx", () 
 
     it("should display a text on the published version", async () => {
       await waitFor(() => {
-        expect(wrapper.getByText("200")).toBeTruthy();
+        expect(wrapper.getByText("Live")).toBeTruthy();
       });
     });
   });

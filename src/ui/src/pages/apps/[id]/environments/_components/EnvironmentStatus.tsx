@@ -1,22 +1,14 @@
 import Typography from "@mui/material/Typography";
 import { green, red } from "@mui/material/colors";
-import { useFetchStatus } from "../actions";
+import { statusLabel, useFetchStatus } from "../actions";
 
 interface Props {
   env: Environment;
   app: App;
 }
 
-const isSuccessStatus = (status: number | undefined): boolean => {
-  if (!status) {
-    return false;
-  }
-
-  return status % 200 < 10 || status % 300 < 10;
-};
-
 export default function EnvironmentStatus({ env, app }: Props) {
-  const { status } = useFetchStatus({
+  const { result } = useFetchStatus({
     environment: env,
     app,
   });
@@ -28,9 +20,9 @@ export default function EnvironmentStatus({ env, app }: Props) {
   return (
     <Typography
       component="span"
-      sx={{ color: isSuccessStatus(status) ? green[500] : red[500] }}
+      sx={{ color: result?.healthy ? green[500] : red[500] }}
     >
-      {status}
+      {statusLabel(result)}
     </Typography>
   );
 }

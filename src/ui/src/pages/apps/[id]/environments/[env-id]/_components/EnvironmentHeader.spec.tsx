@@ -82,7 +82,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
       scope = mockFetchStatus({
         appId: defaultApp.id,
         envId: envs[0].id!,
-        response: { status: 200 },
+        response: { kind: "static", healthy: true },
       });
 
       createWrapper({ environments: envs });
@@ -95,7 +95,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
 
       await waitFor(() => {
         expect(scope.isDone()).toBe(true);
-        expect(wrapper.getByText("200")).toBeTruthy();
+        expect(wrapper.getByText("Live")).toBeTruthy();
         expect(wrapper.getByText("Published"));
         expect(wrapper.getByText("682381"));
         expect(wrapper.container.innerHTML).toContain("PublicIcon");
@@ -103,7 +103,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
     });
   });
 
-  describe("when deployed and published with status 404", () => {
+  describe("when the server returns an error", () => {
     let scope: nock.Scope;
 
     beforeEach(() => {
@@ -114,7 +114,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
       scope = mockFetchStatus({
         appId: defaultApp.id,
         envId: envs[0].id!,
-        response: { status: 404 },
+        response: { kind: "server", healthy: false, status: 500 },
       });
 
       createWrapper({ environments: envs });
@@ -127,10 +127,10 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
 
       await waitFor(() => {
         expect(scope.isDone()).toBe(true);
-        expect(wrapper.getByText("404")).toBeTruthy();
+        expect(wrapper.getByText("Server error 500")).toBeTruthy();
         expect(wrapper.getByText("Published"));
         expect(wrapper.getByText("682381"));
-        expect(wrapper.getByLabelText("Deployment not found"));
+        expect(wrapper.getByLabelText("Environment not healthy"));
         expect(wrapper.container.innerHTML).toContain("PublicOffIcon");
       });
     });
