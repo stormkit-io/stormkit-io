@@ -1,5 +1,30 @@
 # Changelog
 
+## v2026.12.31.1...v2027.01.01.1
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.31.1...v2027.01.01.1)
+
+### 🚀 Enhancements
+
+- Warn when email auth has no mailer ([d8da871](https://github.com/stormkit-io/stormkit-io/commit/d8da871))
+- Base env status on deploy or server health ([0340ae3](https://github.com/stormkit-io/stormkit-io/commit/0340ae3))
+
+### 🩹 Fixes
+
+- Build proxy rule urls from the target ([5db477f](https://github.com/stormkit-io/stormkit-io/commit/5db477f))
+- Sandbox the sent email preview ([921c904](https://github.com/stormkit-io/stormkit-io/commit/921c904))
+- Confine zip uploads to their own directory ([efd5185](https://github.com/stormkit-io/stormkit-io/commit/efd5185))
+- Check only the env preview in status proxy ([f9e071f](https://github.com/stormkit-io/stormkit-io/commit/f9e071f))
+
+### 🏡 Chore
+
+- Update changelog for v2026.12.31.1 ([fc35383](https://github.com/stormkit-io/stormkit-io/commit/fc35383))
+- Update changelog for v2026.12.28.2 ([9b9a08d](https://github.com/stormkit-io/stormkit-io/commit/9b9a08d))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.28.2...v2026.12.31.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.28.2...v2026.12.31.1)
