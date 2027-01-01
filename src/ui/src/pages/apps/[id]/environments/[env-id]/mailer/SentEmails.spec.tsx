@@ -104,4 +104,32 @@ describe("~/pages/apps/[id]/environments/[env-id]/mailer/SentEmails.tsx", () => 
       expect(wrapper.getAllByText("To: recipient@example.com")).toHaveLength(2);
     });
   });
+
+  it("should render the email body in a fully sandboxed iframe", async () => {
+    const emails: MockEmail[] = [
+      {
+        id: "1",
+        envId: currentEnv?.id || "1",
+        from: "sender@example.com",
+        to: "recipient@example.com",
+        subject: "Welcome aboard",
+        body: "<p>Hello!</p><script>window.parent.pwned = true</script>",
+        sentAt: 1700000000,
+      },
+    ];
+
+    createWrapper({ emails });
+
+    await waitFor(() => {
+      expect(wrapper.getByText("Welcome aboard")).toBeTruthy();
+    });
+
+    fireEvent.click(wrapper.getByText("Welcome aboard"));
+
+    await waitFor(() => {
+      const iframe = wrapper.getByTitle("Email preview");
+      expect(iframe.getAttribute("sandbox")).toBe("");
+      expect(iframe.getAttribute("srcdoc")).toContain("<p>Hello!</p>");
+    });
+  });
 });
