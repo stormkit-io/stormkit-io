@@ -165,12 +165,22 @@ func (r *RequestContext) Headers() http.Header {
 // header, the Host header or the URL host, the first that is a valid host.
 // Links are built from it, so a value that could carry a user, a path or
 // another host into a URL (app--env--@evil.example/.stormkit.dev) is skipped.
+//
+// X-Forwarded-Host is read only when STORMKIT_TRUST_PROXY_HEADERS is true:
+// otherwise the visitor sets it, and could pick a site other than the one
+// the Host header names.
 func (r *RequestContext) HostName() string {
 	if r.Request == nil {
 		return ""
 	}
 
-	candidates := []string{r.Request.Header.Get("X-Forwarded-Host"), r.Request.Host}
+	candidates := []string{}
+
+	if config.Get().TrustProxyHeaders {
+		candidates = append(candidates, r.Request.Header.Get("X-Forwarded-Host"))
+	}
+
+	candidates = append(candidates, r.Request.Host)
 
 	if r.Request.URL != nil {
 		candidates = append(candidates, r.Request.URL.Host)

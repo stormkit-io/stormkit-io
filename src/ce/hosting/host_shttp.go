@@ -137,7 +137,6 @@ func WithHost(handler func(*RequestContext) *shttp.Response) shttp.RequestFunc {
 
 	return func(req *shttp.RequestContext) *shttp.Response {
 		requestID := uuid.New().String()
-		absURL := req.URL().String()
 		url := req.URL()
 
 		slog.Debug(slog.LogOpts{
@@ -171,8 +170,10 @@ func WithHost(handler func(*RequestContext) *shttp.Response) shttp.RequestFunc {
 		// Handle proxy requests.
 		if cnf.ProxyConfig != nil && cnf.ProxyConfig.Rules != nil {
 			if rule := cnf.ProxyConfig.Rules[req.Host]; rule != nil {
-				proxiedURL := strings.TrimPrefix(strings.TrimPrefix(absURL, "https://"), "http://")
-				proxiedURL = strings.Replace(proxiedURL, req.Host, rule.Target, 1)
+				// The rule was matched by the Host header, so the visitor's
+				// host, which may come from X-Forwarded-Host, takes no part
+				// in the address: only the path and query are passed on.
+				proxiedURL := strings.TrimSuffix(rule.Target, "/") + req.Request.URL.RequestURI()
 
 				if rule.Headers != nil {
 					for k, v := range rule.Headers {

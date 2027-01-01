@@ -376,10 +376,13 @@ func (s *WithSKAuthMagicLinkSuite) Test_Verify_Success() {
 	s.Equal(buildconf.SessionCookieName, res.Cookies[0].Name)
 }
 
-// Test_Request_ForgedHostHeader_LinkPointsToSite verifies that a request whose
-// site comes from X-Forwarded-Host and whose Host header names another domain
+// Test_Request_ForgedHostHeader_LinkPointsToSite verifies that a request behind
+// a trusted proxy whose site comes from X-Forwarded-Host and whose Host header names another domain
 // gets a magic link to the site, not to the domain in the Host header.
 func (s *WithSKAuthMagicLinkSuite) Test_Request_ForgedHostHeader_LinkPointsToSite() {
+	config.Get().TrustProxyHeaders = true
+	defer func() { config.Get().TrustProxyHeaders = false }()
+
 	env, err := s.setupEnv()
 	s.Require().NoError(err)
 
@@ -402,6 +405,9 @@ func (s *WithSKAuthMagicLinkSuite) Test_Request_ForgedHostHeader_LinkPointsToSit
 // Test_Request_InvalidForwardedHost_LinkPointsToSite verifies that a forwarded
 // host carrying a user part and another host does not end up in the link.
 func (s *WithSKAuthMagicLinkSuite) Test_Request_InvalidForwardedHost_LinkPointsToSite() {
+	config.Get().TrustProxyHeaders = true
+	defer func() { config.Get().TrustProxyHeaders = false }()
+
 	env, err := s.setupEnv()
 	s.Require().NoError(err)
 

@@ -158,6 +158,10 @@ type RequestURLSuite struct {
 	suite.Suite
 }
 
+func (s *RequestURLSuite) AfterTest(_, _ string) {
+	config.Get().TrustProxyHeaders = false
+}
+
 // newReq builds a request the way net/http parses an origin-form request
 // line: an empty URL host and the Host header in Request.Host.
 func (s *RequestURLSuite) newReq(host string, headers map[string]string) *shttp.RequestContext {
@@ -182,9 +186,12 @@ func (s *RequestURLSuite) Test_URL_HostHeader() {
 	s.Equal("http://app.example.com/docs", req.URL().String())
 }
 
-// Test_URL_ForwardedHostWinsOverHost verifies that the URL carries the host
-// the site was picked with, so a forged Host header cannot end up in links.
+// Test_URL_ForwardedHostWinsOverHost verifies that, behind a trusted proxy,
+// the URL carries the host the site was picked with, so a forged Host header
+// cannot end up in links.
 func (s *RequestURLSuite) Test_URL_ForwardedHostWinsOverHost() {
+	config.Get().TrustProxyHeaders = true
+
 	req := s.newReq("attacker.example", map[string]string{
 		"X-Forwarded-Host": "app.example.com",
 	})
@@ -195,6 +202,8 @@ func (s *RequestURLSuite) Test_URL_ForwardedHostWinsOverHost() {
 // Test_URL_AbsoluteFormIgnoresRequestURIHost verifies that an absolute request
 // URI (GET https://attacker.example/ HTTP/1.1) does not set the URL host.
 func (s *RequestURLSuite) Test_URL_AbsoluteFormIgnoresRequestURIHost() {
+	config.Get().TrustProxyHeaders = true
+
 	req := s.newReq("attacker.example", map[string]string{
 		"X-Forwarded-Host": "app.example.com",
 	})
@@ -207,12 +216,25 @@ func (s *RequestURLSuite) Test_URL_AbsoluteFormIgnoresRequestURIHost() {
 // Test_HostName_SkipsInvalidForwardedHost verifies that a forwarded host that
 // would put a user part and another host into a link is ignored.
 func (s *RequestURLSuite) Test_HostName_SkipsInvalidForwardedHost() {
+	config.Get().TrustProxyHeaders = true
+
 	req := s.newReq("app.stormkit.dev", map[string]string{
 		"X-Forwarded-Host": "app--production--@evil.example.net/.stormkit.dev",
 	})
 
 	s.Equal("app.stormkit.dev", req.HostName())
 	s.Equal("http://app.stormkit.dev/docs", req.URL().String())
+}
+
+// Test_HostName_UntrustedForwardedHost verifies that without a trusted proxy
+// the visitor's X-Forwarded-Host is ignored and the Host header is used.
+func (s *RequestURLSuite) Test_HostName_UntrustedForwardedHost() {
+	req := s.newReq("app.example.com", map[string]string{
+		"X-Forwarded-Host": "other.example.com",
+	})
+
+	s.Equal("app.example.com", req.HostName())
+	s.Equal("http://app.example.com/docs", req.URL().String())
 }
 
 func (s *RequestURLSuite) Test_HostName_NoValidHost() {

@@ -187,10 +187,13 @@ func (s *AuthWallMiddlewareSuite) Test_LoginPage_MagicLink() {
 	s.Contains(string(res.Data.([]byte)), "/auth-wall/magic")
 }
 
-// Test_LoginPage_ForgedHostHeader_ReturnsToSite verifies that the login form
-// sends the visitor back to the site the wall protects, not to the domain in a
-// forged Host header.
+// Test_LoginPage_ForgedHostHeader_ReturnsToSite verifies that, behind a trusted
+// proxy, the login form sends the visitor back to the site the wall protects,
+// not to the domain in a forged Host header.
 func (s *AuthWallMiddlewareSuite) Test_LoginPage_ForgedHostHeader_ReturnsToSite() {
+	config.Get().TrustProxyHeaders = true
+	defer func() { config.Get().TrustProxyHeaders = false }()
+
 	req := s.request("all", http.Header{"X-Forwarded-Host": {"www.example.com"}})
 	req.Request.URL.Host = ""
 	req.Request.Host = "attacker.example"
