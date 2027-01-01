@@ -77,6 +77,10 @@ Or as raw `.mcp.json`:
 }
 ```
 
+### Automatio
+
+In [Automatio](https://automatio.ai), open **Integrations > MCP** and choose **Add by URL**. Enter the name `stormkit` and the URL `https://api.stormkit.io/v1/mcp`, pick **API key or token**, paste your Stormkit API key, then choose **Save and continue**.
+
 ---
 
 ## Tools
