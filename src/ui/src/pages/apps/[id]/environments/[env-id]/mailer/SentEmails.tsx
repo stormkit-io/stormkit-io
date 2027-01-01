@@ -79,6 +79,7 @@ export default function SentEmails() {
             </Box>
             <Box
               component="iframe"
+              sandbox=""
               bgcolor="container.paper"
               border="1px solid"
               borderColor="container.border"
