@@ -5,6 +5,8 @@ import Drawer from "@mui/material/Drawer";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
 import Button from "@mui/material/Button";
+import Alert from "@mui/material/Alert";
+import MuiLink from "@mui/material/Link";
 import { Switch } from "~/components/Form";
 import Card from "~/components/Card";
 import CardHeader from "~/components/CardHeader";
@@ -12,7 +14,44 @@ import CardFooter from "~/components/CardFooter";
 import CopyBox from "~/components/CopyBox";
 import Api from "~/utils/api/Api";
 import { useFetchDomains } from "~/shared/domains/actions";
+import { useFetchMailerConfig } from "../mailer/actions";
 import type { AuthProvider } from "./actions";
+
+interface MissingMailerAlertProps {
+  environment: Environment;
+}
+
+// MissingMailerAlert warns that without a mailer, email addresses registered
+// with a password are never confirmed.
+function MissingMailerAlert({ environment }: MissingMailerAlertProps) {
+  const { config, defaultAvailable, loading, error } = useFetchMailerConfig({
+    appId: environment.appId,
+    envId: environment.id!,
+  });
+
+  // Mirrors the server: an environment set to use the instance's default
+  // mailer only has one when the instance configured it.
+  const hasMailer = !!config && (!config.useDefault || defaultAvailable);
+
+  if (loading || error || hasMailer) {
+    return null;
+  }
+
+  return (
+    <Alert severity="warning" sx={{ mb: 2 }}>
+      This environment has no mailer, so email addresses are not confirmed:
+      anyone can register any address and is signed in right away. If you also
+      enable another sign-in provider, configure a{" "}
+      <MuiLink
+        href={`/apps/${environment.appId}/environments/${environment.id}/mailer`}
+      >
+        mailer
+      </MuiLink>{" "}
+      so a password can't be registered for an address its owner later signs in
+      to through that provider.
+    </Alert>
+  );
+}
 
 interface Props {
   environment: Environment;
@@ -156,6 +195,10 @@ export default function ProviderSettings({
           subtitle={provider?.drawerDesc}
         />
         <Box>
+          {isDrawerOpen && provider?.id === "email" && (
+            <MissingMailerAlert environment={environment} />
+          )}
+
           {provider?.fields?.map(field => (
             <TextField
               variant="filled"

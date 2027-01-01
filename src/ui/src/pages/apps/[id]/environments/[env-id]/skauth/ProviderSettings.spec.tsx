@@ -7,6 +7,8 @@ import EmailIcon from "@mui/icons-material/Email";
 import mockApp from "~/testing/data/mock_app";
 import mockEnv from "~/testing/data/mock_environment";
 import { mockFetchDomains } from "~/testing/nocks/nock_domains";
+import { mockFetchMailerConfig } from "~/testing/nocks/nock_mailer";
+import type { MockMailerConfig } from "~/testing/nocks/nock_mailer";
 import ProviderSettings from "./ProviderSettings";
 import type { AuthProvider } from "./actions";
 
@@ -348,6 +350,96 @@ describe("~/pages/apps/[id]/environments/[env-id]/skauth/ProviderSettings.tsx", 
       await waitFor(() => {
         expect(scope.isDone()).toBe(true);
       });
+    });
+  });
+
+  describe("email provider mailer warning", () => {
+    const emailProvider: AuthProvider = {
+      id: "email",
+      icon: EmailIcon,
+      name: "Email",
+      drawerTitle: "Email Provider Settings",
+      drawerDesc: "Allow authentication using email and password.",
+    };
+
+    const warning = /This environment has no mailer/;
+
+    const renderWithMailer = async (response: {
+      config: MockMailerConfig | null;
+      defaultAvailable?: boolean;
+    }) => {
+      const app = mockApp();
+      const env = mockEnv({ app });
+
+      const scope = mockFetchMailerConfig({
+        appId: env.appId,
+        envId: env.id!,
+        response: response as {
+          config: MockMailerConfig;
+          defaultAvailable?: boolean;
+        },
+      });
+
+      wrapper = render(
+        <ProviderSettings
+          environment={env}
+          setRefreshToken={vi.fn()}
+          isDrawerOpen={true}
+          provider={emailProvider}
+          onClose={vi.fn()}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(scope.isDone()).toBe(true);
+      });
+    };
+
+    const mailer: MockMailerConfig = {
+      host: "smtp.example.com",
+      port: "587",
+      username: "user",
+      password: "****",
+    };
+
+    afterEach(() => {
+      nock.cleanAll();
+    });
+
+    it("warns when the environment has no mailer", async () => {
+      await renderWithMailer({ config: null });
+
+      await waitFor(() => {
+        expect(wrapper.getByText(warning)).toBeTruthy();
+      });
+
+      expect(
+        wrapper.getByRole("link", { name: "mailer" }).getAttribute("href"),
+      ).toContain("/mailer");
+    });
+
+    it("warns when the default mailer is selected but unavailable", async () => {
+      await renderWithMailer({
+        config: { ...mailer, useDefault: true },
+        defaultAvailable: false,
+      });
+
+      await waitFor(() => {
+        expect(wrapper.getByText(warning)).toBeTruthy();
+      });
+    });
+
+    it("does not warn when a mailer is configured", async () => {
+      await renderWithMailer({ config: mailer });
+
+      await waitFor(() => {
+        expect(wrapper.queryByText(warning)).toBeNull();
+      });
+    });
+
+    it("does not warn for other providers", () => {
+      createWrapper();
+      expect(wrapper.queryByText(warning)).toBeNull();
     });
   });
 });
