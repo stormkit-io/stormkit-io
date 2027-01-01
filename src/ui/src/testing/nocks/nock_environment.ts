@@ -36,19 +36,19 @@ const toRequestObject = (environment: Environment) => {
 };
 
 interface FetchStatusProps {
-  url: string;
   appId: string;
+  envId: string;
   status?: number;
   response?: { status: number };
 }
 
 export const mockFetchStatus = ({
   appId,
-  url,
+  envId,
   status = 200,
   response = { status: 200 },
 }: FetchStatusProps) =>
-  nock(endpoint).post(`/app/proxy`, { appId, url }).reply(status, response);
+  nock(endpoint).post(`/app/proxy`, { appId, envId }).reply(status, response);
 
 interface FetchEnvironmentsProps {
   app: App;

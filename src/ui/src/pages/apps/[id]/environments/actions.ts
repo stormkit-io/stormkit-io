@@ -66,7 +66,6 @@ export const useFetchEnvironments = ({
 interface FetchStatusProps {
   app: App;
   environment: Environment;
-  domain: string;
 }
 
 interface FetchStatusReturnValue {
@@ -93,7 +92,6 @@ export const isEmpty = (val?: boolean | Array<unknown>): boolean => {
 export const useFetchStatus = ({
   app,
   environment,
-  domain,
 }: FetchStatusProps): FetchStatusReturnValue => {
   const [status, setStatus] = useState<number>();
   const [loading, setLoading] = useState(false);
@@ -109,8 +107,8 @@ export const useFetchStatus = ({
 
     api
       .post<FetchStatusAPIResponse>("/app/proxy", {
-        url: domain,
         appId: app.id,
+        envId: environment.id,
       })
       .then(res => {
         if (!unmounted) {
@@ -129,7 +127,7 @@ export const useFetchStatus = ({
     return () => {
       unmounted = true;
     };
-  }, [domain, app.id, environment.published]);
+  }, [environment.id, app.id, environment.published]);
 
   return { status, loading };
 };

@@ -81,7 +81,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
 
       scope = mockFetchStatus({
         appId: defaultApp.id,
-        url: envs[0].preview,
+        envId: envs[0].id!,
         response: { status: 200 },
       });
 
@@ -113,7 +113,7 @@ describe("~/pages/apps/[id]/environments/[env-id]/_components/EnvironmentHeader.
 
       scope = mockFetchStatus({
         appId: defaultApp.id,
-        url: envs[0].preview,
+        envId: envs[0].id!,
         response: { status: 404 },
       });
 

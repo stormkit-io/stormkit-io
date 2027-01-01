@@ -43,7 +43,6 @@ export default function EnvironmentHeader() {
 
   const { status, loading } = useFetchStatus({
     environment,
-    domain: domainName,
     app,
   });
 

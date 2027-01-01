@@ -1,32 +1,43 @@
 package apphandlers
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/stormkit-io/stormkit-io/src/ce/api/admin"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
+	"github.com/stormkit-io/stormkit-io/src/ce/api/app/buildconf"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 )
 
-type proxyRequest struct {
-	URL string `json:"url"`
-}
-
-// handlerAppProxy proxies the given request and makes a get request
-// to receive the status code.
+// handlerAppProxy checks whether the environment's preview URL responds and
+// returns the status code. The URL is built on the server from the
+// environment, so callers cannot point the check at another host.
 func handlerAppProxy(req *app.RequestContext) *shttp.Response {
-	pr := &proxyRequest{}
+	env, err := buildconf.NewStore().EnvironmentByID(req.Context(), req.EnvID)
 
-	if err := req.Post(pr); err != nil {
+	if err != nil {
 		return shttp.Error(err)
 	}
 
-	if !strings.HasPrefix(pr.URL, "http") {
-		pr.URL = fmt.Sprintf("https://%s", pr.URL)
+	if env == nil || env.AppID != req.App.ID {
+		return shttp.NotFound()
 	}
 
-	res, err := shttp.Head(pr.URL).Do()
+	previewURL := admin.MustConfig().PreviewURL(req.App.DisplayName, env.Name)
+
+	if previewURL == "" {
+		return shttp.NotFound()
+	}
+
+	// The preview runs the user's own code, which could redirect the check to
+	// an internal address. Report the redirect status instead of following it.
+	res, err := shttp.Head(previewURL).
+		SetCheckRedirect(func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}).
+		Do()
+
 	var statusCode int
 
 	if err != nil {

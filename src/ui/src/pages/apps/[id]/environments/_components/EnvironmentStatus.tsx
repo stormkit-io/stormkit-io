@@ -16,12 +16,9 @@ const isSuccessStatus = (status: number | undefined): boolean => {
 };
 
 export default function EnvironmentStatus({ env, app }: Props) {
-  const endpoint = env?.preview || "";
-
   const { status } = useFetchStatus({
     environment: env,
     app,
-    domain: endpoint,
   });
 
   if (!env.published) {
