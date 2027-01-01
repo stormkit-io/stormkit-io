@@ -23,7 +23,6 @@ describe("~/shared/feed/AuditMessage.tsx", () => {
       old: { domainName: "app.stormkit.io" },
       new: {
         domainName: "app.stormkit.io",
-        domainCertKey: "my-key",
         domainCertValue: "my-cert",
       },
     },

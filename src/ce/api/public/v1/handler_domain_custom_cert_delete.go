@@ -26,11 +26,9 @@ func HandlerCertDelete(req *RequestContext) *shttp.Response {
 	store := buildconf.DomainStore()
 
 	var oldCert string
-	var oldKey string
 
 	if domain.CustomCert != nil {
 		oldCert = domain.CustomCert.Value
-		oldKey = domain.CustomCert.Key
 	}
 
 	domain.CustomCert = nil
@@ -43,8 +41,8 @@ func HandlerCertDelete(req *RequestContext) *shttp.Response {
 		err := audit.FromRequestContext(req).
 			WithAction(audit.UpdateAction, audit.TypeDomain).
 			WithDiff(&audit.Diff{
-				Old: audit.DiffFields{DomainName: domain.Name, DomainCertValue: oldCert, DomainCertKey: oldKey},
-				New: audit.DiffFields{DomainName: domain.Name, DomainCertValue: "", DomainCertKey: ""},
+				Old: audit.DiffFields{DomainName: domain.Name, DomainCertValue: oldCert},
+				New: audit.DiffFields{DomainName: domain.Name},
 			}).
 			Insert()
 

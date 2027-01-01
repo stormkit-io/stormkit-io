@@ -141,7 +141,7 @@ export default function AuditMessage({ audit }: Props) {
       );
 
     case "UPDATE:DOMAIN":
-      if (audit.diff.new.domainCertKey) {
+      if (audit.diff.new.domainCertValue) {
         return (
           <AuditRow audit={audit}>
             Added custom certificate to{" "}
@@ -152,7 +152,7 @@ export default function AuditMessage({ audit }: Props) {
         );
       }
 
-      if (audit.diff.old.domainCertKey) {
+      if (audit.diff.old.domainCertValue) {
         return (
           <AuditRow audit={audit}>
             Removed custom certificate from{" "}
