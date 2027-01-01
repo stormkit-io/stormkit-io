@@ -53,6 +53,9 @@ func (s *HooksSuite) publishedCount() int {
 }
 
 func (s *HooksSuite) TestOutboundWebhooks() {
+	// The mock server listens on loopback, which webhooks refuse by default.
+	s.T().Setenv("STORMKIT_OUTBOUND_ALLOW_PRIVATE", "true")
+
 	a := assert.New(s.T())
 	ms := testutils.MockServer()
 	mr := testutils.MockResponse{

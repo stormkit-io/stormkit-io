@@ -47,7 +47,7 @@ type RunParams struct {
 // request and its response. It does not persist anything.
 func Run(p RunParams) (TriggerLog, error) {
 	headers := p.Headers.Make()
-	req := shttp.NewRequestV2(utils.GetString(p.Method, shttp.MethodGet), p.URL)
+	req := shttp.NewPublicRequestV2(utils.GetString(p.Method, shttp.MethodGet), p.URL)
 
 	// A redirect would carry the token to wherever it points, so a run that
 	// holds one stops at the first response.

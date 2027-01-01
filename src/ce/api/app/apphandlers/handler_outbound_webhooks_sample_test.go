@@ -36,6 +36,9 @@ func (s *OutboundWebhooksSampleSuite) AfterTest(_, _ string) {
 }
 
 func (s *OutboundWebhooksSampleSuite) TestOutboundWebhookSample_Success() {
+	// The mock server listens on loopback, which webhooks refuse by default.
+	s.T().Setenv("STORMKIT_OUTBOUND_ALLOW_PRIVATE", "true")
+
 	usr := s.MockUser()
 	appl := s.MockApp(usr)
 

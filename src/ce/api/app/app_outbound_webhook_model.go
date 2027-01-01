@@ -60,7 +60,7 @@ func (wh OutboundWebhook) TriggerOnCachePurge() bool {
 
 // Dispatch an outbound webhook
 func (wh OutboundWebhook) Dispatch(settings OutboundWebhookSettings) DispatchOutput {
-	req := shttp.NewRequestV2(wh.RequestMethod, wh.RequestURL)
+	req := shttp.NewPublicRequestV2(wh.RequestMethod, wh.RequestURL)
 	req.Headers(shttp.HeadersFromMap(wh.RequestHeaders))
 
 	if wh.RequestPayload.ValueOrZero() != "" {

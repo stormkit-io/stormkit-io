@@ -3,6 +3,7 @@ package functiontrigger_test
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -43,6 +44,27 @@ func (s *TriggerFunctionRunSuite) run(body string) functiontrigger.TriggerLog {
 	s.NoError(err)
 
 	return log
+}
+
+// Test_Run_RefusesPrivateAddress verifies that a trigger cannot read a service
+// that only the instance can reach.
+func (s *TriggerFunctionRunSuite) Test_Run_RefusesPrivateAddress() {
+	shttp.DefaultRequest = nil
+	hits := 0
+
+	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = io.WriteString(w, "internal")
+	}))
+
+	defer internal.Close()
+
+	log, err := functiontrigger.Run(functiontrigger.RunParams{Method: shttp.MethodPut, URL: internal.URL})
+
+	s.ErrorContains(err, "is not a public address")
+	s.Nil(log.Response["body"])
+	s.Contains(log.Response["error"], "is not a public address")
+	s.Zero(hits)
 }
 
 func (s *TriggerFunctionRunSuite) Test_Run_KeepsSmallBodyIntact() {
