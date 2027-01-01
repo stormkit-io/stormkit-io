@@ -1,5 +1,27 @@
 # Changelog
 
+## v2027.01.01.1...v2027.01.01.2
+
+[compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2027.01.01.1...v2027.01.01.2)
+
+### 🩹 Fixes
+
+- Limit audit logs to team members ([bc8c244](https://github.com/stormkit-io/stormkit-io/commit/bc8c244))
+- Bind oauth codes to the issuing app ([7c31d5c](https://github.com/stormkit-io/stormkit-io/commit/7c31d5c))
+
+### 📖 Documentation
+
+- Credit reporters in the v2027.01.01.1 notes ([9e27549](https://github.com/stormkit-io/stormkit-io/commit/9e27549))
+
+### 🏡 Chore
+
+- Update changelog for v2027.01.01.1 ([99f9881](https://github.com/stormkit-io/stormkit-io/commit/99f9881))
+- Drop vite-plugin-html, bump compress ([5b11c5c](https://github.com/stormkit-io/stormkit-io/commit/5b11c5c))
+
+### ❤️ Contributors
+
+- Savas Vedova <savas@stormkit.io>
+
 ## v2026.12.31.1...v2027.01.01.1
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.31.1...v2027.01.01.1)
