@@ -77,6 +77,16 @@ A [data loader](/docs/features/redirects-and-path-rewrites#dynamic-pages) on a r
 
 > **Security note:** With this enabled, anyone who can edit redirect rules can make Stormkit send requests to any service on its network. Only enable it when everyone with that access is trusted.
 
+## Outbound Webhooks and Triggers
+
+[Outbound webhooks](/docs/deployments/outbound-webhooks) and [periodic triggers](/docs/features/periodic-triggers) send requests to URLs your users choose. To stop them from reaching your cloud provider's metadata service or other internal services, they only connect to public IP addresses. The check applies to every connection, including redirects.
+
+| Variable                          | Default | Description                                                                                                                                              |
+| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORMKIT_OUTBOUND_ALLOW_PRIVATE` | `false` | Set to `true` to let webhooks and triggers connect to private, loopback and link-local addresses. Use it when their targets run on your private network. |
+
+> **Security note:** With this enabled, anyone who can create a webhook or a trigger can make Stormkit send requests to any service on its network and read the response. Only enable it when everyone with that access is trusted.
+
 ## HTML Inspection
 
 To inject [snippets](/docs/features/snippets) and to detect the analytics script, Stormkit reads HTML responses and, when they are gzip or deflate compressed, decompresses them in memory. A compressed response that expands past the limit below is served unchanged: no snippets are injected into it, and a prefetch of it is counted as a page view. This keeps a deliberately crafted response (a "decompression bomb") from exhausting the hosting server's memory.

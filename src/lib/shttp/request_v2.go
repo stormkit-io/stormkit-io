@@ -184,6 +184,7 @@ type RequestV2 struct {
 	dialAddr              string
 	dialTimeout           time.Duration
 	followRedirects       bool
+	publicOnly            bool
 	backoffCurrentDelay   time.Duration
 	backoffMaxDelay       time.Duration
 	backoffMaxRetries     int
@@ -210,6 +211,7 @@ func NewRequestV2(method, url string) RequestInterface {
 	client.backoffMaxRetries = 0
 	client.backoffCurrentAttempt = 0
 	client.followRedirects = true
+	client.publicOnly = false
 	client.timeout = config.Get().HTTPTimeouts.ProxyTimeout
 
 	return client
@@ -326,7 +328,9 @@ func (r *RequestV2) Do() (*HTTPResponse, error) {
 	override := r.dialAddr != ""
 	client := &http.Client{Timeout: r.timeout}
 
-	if r.bodyStream != nil && r.timeout > 0 {
+	if r.publicOnly {
+		client.Transport = publicOnlyTransport
+	} else if r.bodyStream != nil && r.timeout > 0 {
 		client = &http.Client{Transport: transports.streamingFor(override, r.timeout)}
 	} else if override {
 		client.Transport = transports.dial

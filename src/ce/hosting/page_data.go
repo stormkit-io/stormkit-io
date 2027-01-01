@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/stormkit-io/stormkit-io/src/ce/api/app/redirects"
@@ -45,29 +44,7 @@ var pageDataClient = &http.Client{
 	Transport: &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout: pageDataTimeout,
-			Control: func(network, address string, _ syscall.RawConn) error {
-				if pageDataInsecure() {
-					return nil
-				}
-
-				host, _, err := net.SplitHostPort(address)
-
-				if err != nil {
-					return err
-				}
-
-				ip := net.ParseIP(host)
-
-				if ip == nil {
-					return fmt.Errorf("page data: cannot resolve %s", address)
-				}
-
-				if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-					return fmt.Errorf("page data: %s is not a public address", ip)
-				}
-
-				return nil
-			},
+			Control: shttp.PublicOnlyControl(pageDataInsecure),
 		}).DialContext,
 	},
 }
