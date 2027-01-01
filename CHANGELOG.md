@@ -4,6 +4,17 @@
 
 [compare changes](https://github.com/stormkit-io/stormkit-io/compare/v2026.12.31.1...v2027.01.01.1)
 
+### 🔒 Security
+
+- Build proxy rule URLs from the rule's target. Before, an unauthenticated request with a crafted `X-Forwarded-Host` could make an instance proxy rule fetch an arbitrary URL. Reported by [@MAYASEVEN](https://github.com/MAYASEVEN) ([GHSA-qfcg-973g-29vr](https://github.com/stormkit-io/stormkit-io/security/advisories/GHSA-qfcg-973g-29vr), [5db477f](https://github.com/stormkit-io/stormkit-io/commit/5db477f))
+- Confine zip uploads to their own directory and refuse archives with symlinks that leave them. Before, an app owner could write or overwrite files outside the upload folder, read server files and stop the server. Reported by [@Cosmess](https://github.com/Cosmess), also reported by [@kats1123](https://github.com/kats1123) ([GHSA-832h-pcv2-75wm](https://github.com/stormkit-io/stormkit-io/security/advisories/GHSA-832h-pcv2-75wm), [efd5185](https://github.com/stormkit-io/stormkit-io/commit/efd5185))
+- Check only the environment's own preview URL in the dashboard status check, without following redirects. Reported by [@Char0n1507](https://github.com/Char0n1507) ([f9e071f](https://github.com/stormkit-io/stormkit-io/commit/f9e071f))
+
+### ⚠️ Upgrade notes
+
+- `X-Forwarded-Host` is now read only when `STORMKIT_TRUST_PROXY_HEADERS=true`. If a proxy in front of Stormkit rewrites the `Host` header, set this variable.
+- Zip uploads are now limited to 250 MB in total and 10 MB per request. Raise the total with `STORMKIT_MAX_UPLOAD_MB`. API clients sending a larger zip must split it with `X-Chunk-Index` and `X-Total-Chunks`.
+
 ### 🚀 Enhancements
 
 - Warn when email auth has no mailer ([d8da871](https://github.com/stormkit-io/stormkit-io/commit/d8da871))
@@ -11,10 +22,7 @@
 
 ### 🩹 Fixes
 
-- Build proxy rule urls from the target ([5db477f](https://github.com/stormkit-io/stormkit-io/commit/5db477f))
 - Sandbox the sent email preview ([921c904](https://github.com/stormkit-io/stormkit-io/commit/921c904))
-- Confine zip uploads to their own directory ([efd5185](https://github.com/stormkit-io/stormkit-io/commit/efd5185))
-- Check only the env preview in status proxy ([f9e071f](https://github.com/stormkit-io/stormkit-io/commit/f9e071f))
 
 ### 🏡 Chore
 
