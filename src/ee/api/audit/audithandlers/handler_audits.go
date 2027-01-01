@@ -3,9 +3,12 @@ package audithandlers
 import (
 	"net/http"
 
+	"github.com/stormkit-io/stormkit-io/src/ce/api/app"
 	"github.com/stormkit-io/stormkit-io/src/ce/api/user"
 	"github.com/stormkit-io/stormkit-io/src/ee/api/audit"
+	"github.com/stormkit-io/stormkit-io/src/ee/api/team"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
@@ -24,6 +27,18 @@ func handlerAudits(req *user.RequestContext) *shttp.Response {
 			Data: map[string]string{
 				"error": "At least one of the following properties are required: envId, appId, teamId.",
 			},
+		}
+	}
+
+	if !req.User.IsAdmin {
+		ok, err := isMemberOfFilters(req, envID, appID, teamID)
+
+		if err != nil {
+			return shttp.Error(err)
+		}
+
+		if !ok {
+			return shttp.NotFound()
 		}
 	}
 
@@ -62,4 +77,45 @@ func handlerAudits(req *user.RequestContext) *shttp.Response {
 			"pagination": pagination,
 		},
 	}
+}
+
+// isMemberOfFilters reports whether the user is a member of the team behind
+// every filter given: the team itself, the app's team and the environment's
+// app's team. A filter that points to nothing fails the check.
+func isMemberOfFilters(req *user.RequestContext, envID, appID, teamID types.ID) (bool, error) {
+	ctx := req.Context()
+	store := app.NewStore()
+	teamIDs := []types.ID{}
+
+	if teamID != 0 {
+		teamIDs = append(teamIDs, teamID)
+	}
+
+	if appID != 0 {
+		a, err := store.AppByID(ctx, appID)
+
+		if err != nil || a == nil {
+			return false, err
+		}
+
+		teamIDs = append(teamIDs, a.TeamID)
+	}
+
+	if envID != 0 {
+		a, err := store.AppByEnvID(ctx, envID)
+
+		if err != nil || a == nil {
+			return false, err
+		}
+
+		teamIDs = append(teamIDs, a.TeamID)
+	}
+
+	for _, id := range teamIDs {
+		if !team.NewStore().IsMember(ctx, req.User.ID, id) {
+			return false, nil
+		}
+	}
+
+	return true, nil
 }

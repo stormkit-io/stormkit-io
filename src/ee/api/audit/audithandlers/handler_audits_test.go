@@ -15,6 +15,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/lib/factory"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp/shttptest"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -222,6 +223,51 @@ func (s *HandlerAuditSuite) Test_Success_Pagination() {
 
 	s.Equal(http.StatusOK, response.Code)
 	s.JSONEq(expected, string(respBody))
+}
+
+// get sends a GET to /audits?query as userID.
+func (s *HandlerAuditSuite) get(userID types.ID, query string) shttptest.Response {
+	return shttptest.RequestWithHeaders(
+		shttp.NewRouter().RegisterService(audithandlers.Services).Router().Handler(),
+		shttp.MethodGet,
+		"/audits?"+query,
+		nil,
+		map[string]string{
+			"Authorization": usertest.Authorization(userID),
+		},
+	)
+}
+
+// Test_NotFound_NotMember verifies that a user outside the team cannot read
+// its audits through any of the filters.
+func (s *HandlerAuditSuite) Test_NotFound_NotMember() {
+	other := s.MockUser()
+	env := s.MockEnv(s.app)
+
+	for _, query := range []string{
+		"teamId=" + s.app.TeamID.String(),
+		"appId=" + s.app.ID.String(),
+		"envId=" + env.ID.String(),
+		"appId=" + s.app.ID.String() + "&teamId=" + other.DefaultTeamID.String(),
+	} {
+		response := s.get(other.ID, query)
+
+		s.Equal(http.StatusNotFound, response.Code, query)
+		s.NotContains(response.String(), "UPDATE:APP", query)
+	}
+}
+
+func (s *HandlerAuditSuite) Test_NotFound_UnknownApp() {
+	response := s.get(s.user.ID, "appId=999999999")
+
+	s.Equal(http.StatusNotFound, response.Code)
+}
+
+func (s *HandlerAuditSuite) Test_Success_Team() {
+	response := s.get(s.user.ID, "teamId="+s.app.TeamID.String())
+
+	s.Equal(http.StatusOK, response.Code)
+	s.Contains(response.String(), "old-app-2")
 }
 
 func TestHandlerAudit(t *testing.T) {

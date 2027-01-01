@@ -109,12 +109,10 @@ func (s *HandlerCertDeleteSuite) Test_Success() {
 			Old: audit.DiffFields{
 				DomainName:      "www.stormkit.io",
 				DomainCertValue: "my-cert-value",
-				DomainCertKey:   "my-cert-key",
 			},
 			New: audit.DiffFields{
 				DomainName:      "www.stormkit.io",
 				DomainCertValue: "",
-				DomainCertKey:   "",
 			},
 		},
 	}, audits[0])
