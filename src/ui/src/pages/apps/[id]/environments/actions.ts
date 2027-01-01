@@ -68,14 +68,33 @@ interface FetchStatusProps {
   environment: Environment;
 }
 
-interface FetchStatusReturnValue {
+export interface EnvStatus {
+  kind: "none" | "static" | "server";
+  healthy: boolean;
   status?: number;
+}
+
+interface FetchStatusReturnValue {
+  result?: EnvStatus;
   loading: boolean;
 }
 
-interface FetchStatusAPIResponse {
-  status: number;
-}
+// statusLabel returns the text shown on the environment status badge.
+export const statusLabel = (result?: EnvStatus): string => {
+  if (!result || result.kind === "none") {
+    return "";
+  }
+
+  if (result.healthy) {
+    return "Live";
+  }
+
+  if (result.kind === "static") {
+    return "Build failed";
+  }
+
+  return result.status ? `Server error ${result.status}` : "Not responding";
+};
 
 export const isEmpty = (val?: boolean | Array<unknown>): boolean => {
   if (typeof val === "boolean") {
@@ -93,7 +112,7 @@ export const useFetchStatus = ({
   app,
   environment,
 }: FetchStatusProps): FetchStatusReturnValue => {
-  const [status, setStatus] = useState<number>();
+  const [result, setResult] = useState<EnvStatus>();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -106,13 +125,13 @@ export const useFetchStatus = ({
     setLoading(true);
 
     api
-      .post<FetchStatusAPIResponse>("/app/proxy", {
+      .post<EnvStatus>("/app/proxy", {
         appId: app.id,
         envId: environment.id,
       })
       .then(res => {
         if (!unmounted) {
-          setStatus(res.status);
+          setResult(res);
         }
       })
       .catch(() => {
@@ -129,5 +148,5 @@ export const useFetchStatus = ({
     };
   }, [environment.id, app.id, environment.published]);
 
-  return { status, loading };
+  return { result, loading };
 };

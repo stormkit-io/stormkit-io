@@ -41,7 +41,7 @@ export default function EnvironmentHeader() {
   const { app } = useContext(AppContext);
   const domainName = environment.preview;
 
-  const { status, loading } = useFetchStatus({
+  const { result, loading } = useFetchStatus({
     environment,
     app,
   });
@@ -57,7 +57,7 @@ export default function EnvironmentHeader() {
         }}
       >
         <Column>
-          <DomainStatus loading={loading} status={status} />
+          <DomainStatus loading={loading} result={result} />
         </Column>
         <Column sx={{ display: { xs: "none", md: "block" } }}>
           <Typography
@@ -124,12 +124,16 @@ export default function EnvironmentHeader() {
                         {environment.published[0].deploymentId}
                       </Link>
                     )}
-                    {status?.toString()[0] !== "2" && (
+                    {result && !result.healthy && (
                       <Tooltip
                         title={
                           <Box sx={{ p: 2 }}>
                             <Typography className="text-center">
-                              The endpoint returns 404.
+                              {result.kind === "static"
+                                ? "The published deployment failed to build."
+                                : result.status
+                                  ? `The server returns ${result.status}.`
+                                  : "The server is not responding."}
                               <br />
                               Click on{" "}
                               {environment.published?.length > 1
@@ -157,7 +161,7 @@ export default function EnvironmentHeader() {
                           component="span"
                           sx={{ ml: 1 }}
                           className="fas fa-triangle-exclamation"
-                          aria-label="Deployment not found"
+                          aria-label="Environment not healthy"
                         />
                       </Tooltip>
                     )}
