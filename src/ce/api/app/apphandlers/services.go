@@ -17,7 +17,7 @@ func Services(r *shttp.Router) *shttp.Service {
 		Handler(shttp.MethodPost, "", user.WithAuth(handlerAppInsert)).
 		Handler(shttp.MethodPost, "/webhooks/{provider:github|gitlab|bitbucket}", handlerInboundWebhooks).
 		Handler(shttp.MethodPost, "/webhooks/{provider:github|gitlab|bitbucket}/{secret-id}", handlerInboundWebhooks). // Backwards compatibility
-		Handler(shttp.MethodPost, "/proxy", app.WithApp(handlerAppProxy)).
+		Handler(shttp.MethodPost, "/proxy", app.WithApp(handlerAppProxy, &app.Opts{Env: true})).
 		Handler(shttp.MethodDelete, "", app.WithApp(handlerAppDelete)).
 		Handler(shttp.MethodGet, "/{did:[0-9]+}/settings", app.WithApp(handlerAppSettings)).
 		Handler(shttp.MethodPut, "/deploy-trigger", app.WithApp(handlerAppDeployTriggerSet)).
