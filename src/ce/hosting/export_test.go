@@ -59,6 +59,17 @@ func HandleAnalyticsScript(req *RequestContext) *shttp.Response {
 	return handleAnalyticsScript(req)
 }
 
+// IssueLegacyOAuthRefreshToken stores a refresh token the way it was stored
+// before the issuing environment was recorded.
+func IssueLegacyOAuthRefreshToken(uid, clientID, aud string) (string, error) {
+	return oauthRefreshTokens.issue(context.Background(), oauthRefreshPayload{
+		UID:      uid,
+		ClientID: clientID,
+		Scope:    "offline_access",
+		Audience: aud,
+	})
+}
+
 // OAuth route handler seams for the external hosting_test package.
 func HandleOAuthMetadataAS(req *RequestContext) *shttp.Response { return handleOAuthMetadataAS(req) }
 func HandleOAuthMetadataResource(req *RequestContext) *shttp.Response {

@@ -53,7 +53,7 @@ func (s *OAuthSuite) host(enabled bool) *hosting.Host {
 
 	return &hosting.Host{
 		Name:   "app.example.com",
-		Config: &appconf.Config{SKAuth: conf},
+		Config: &appconf.Config{EnvID: 1, SKAuth: conf},
 	}
 }
 
@@ -452,6 +452,29 @@ func (s *OAuthSuite) Test_Token_CodeIsSingleUse() {
 	second := hosting.HandleOAuthToken(s.tokenReq(form))
 	s.Equal(http.StatusBadRequest, second.Status)
 	s.Equal("invalid_grant", s.json(second)["error"])
+}
+
+// otherHost is a second app with the OAuth server enabled. It shares nothing
+// with host() but the Redis namespace the codes and refresh tokens live in.
+func (s *OAuthSuite) otherHost() *hosting.Host {
+	host := s.host(true)
+	host.Name = "other.example.com"
+	host.Config.EnvID = 2
+
+	return host
+}
+
+// Test_Token_RejectsCodeFromOtherEnv verifies that a code issued by one app
+// cannot be redeemed at another app's token endpoint.
+func (s *OAuthSuite) Test_Token_RejectsCodeFromOtherEnv() {
+	verifier := "cross-env-verifier-value-123456789"
+	code := s.codeFromGrant("user-uuid-42", pkce(verifier))
+
+	res := s.exchange(s.otherHost(), code, verifier)
+
+	s.Equal(http.StatusBadRequest, res.Status)
+	s.Equal("invalid_grant", s.json(res)["error"])
+	s.Empty(s.json(res)["access_token"])
 }
 
 // --- Dynamic Client Registration (RFC 7591) ---

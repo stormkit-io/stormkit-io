@@ -10,6 +10,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"github.com/stormkit-io/stormkit-io/src/lib/rediscache"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
@@ -27,11 +28,12 @@ const oauthRefreshTTL = 30 * 24 * time.Hour
 // identity and grant parameters needed to mint a replacement access token
 // without re-consent.
 type oauthRefreshPayload struct {
-	UID      string `json:"uid"`
-	EML      string `json:"eml,omitempty"`
-	ClientID string `json:"clientId"`
-	Scope    string `json:"scope,omitempty"`
-	Audience string `json:"aud,omitempty"`
+	EnvID    types.ID `json:"envId,omitempty"`
+	UID      string   `json:"uid"`
+	EML      string   `json:"eml,omitempty"`
+	ClientID string   `json:"clientId"`
+	Scope    string   `json:"scope,omitempty"`
+	Audience string   `json:"aud,omitempty"`
 }
 
 // oauthRefreshStore is the Redis-backed rotating refresh-token registry. Unlike

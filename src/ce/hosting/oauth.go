@@ -15,6 +15,7 @@ import (
 	"github.com/stormkit-io/stormkit-io/src/ce/api/user"
 	"github.com/stormkit-io/stormkit-io/src/lib/html"
 	"github.com/stormkit-io/stormkit-io/src/lib/shttp"
+	"github.com/stormkit-io/stormkit-io/src/lib/types"
 	"github.com/stormkit-io/stormkit-io/src/lib/utils"
 )
 
@@ -661,6 +662,7 @@ func (o *oauthServer) grantCode() *shttp.Response {
 	}
 
 	code, err := oauthCodeStore.issue(o.req.Context(), oauthAuthCode{
+		EnvID:         o.req.Host.Config.EnvID,
 		UID:           uid,
 		EML:           eml,
 		ClientID:      p.clientID,
@@ -681,13 +683,16 @@ func (o *oauthServer) grantCode() *shttp.Response {
 
 // oauthAuthCode is the Redis-stashed authorization code payload.
 type oauthAuthCode struct {
-	UID           string `json:"uid"`
-	EML           string `json:"eml"`
-	ClientID      string `json:"clientId"`
-	RedirectURI   string `json:"redirectUri"`
-	CodeChallenge string `json:"codeChallenge"`
-	Scope         string `json:"scope"`
-	Resource      string `json:"resource,omitempty"`
+	// EnvID is the environment that issued the code. Codes share one Redis
+	// namespace, so without it a code could be redeemed at another app.
+	EnvID         types.ID `json:"envId,omitempty"`
+	UID           string   `json:"uid"`
+	EML           string   `json:"eml"`
+	ClientID      string   `json:"clientId"`
+	RedirectURI   string   `json:"redirectUri"`
+	CodeChallenge string   `json:"codeChallenge"`
+	Scope         string   `json:"scope"`
+	Resource      string   `json:"resource,omitempty"`
 }
 
 // token serves POST /_stormkit/oauth/token. It dispatches on grant_type: the
@@ -745,6 +750,10 @@ func (o *oauthServer) tokenAuthorizationCode() *shttp.Response {
 		}
 
 		return oauthJSON(http.StatusInternalServerError, oauthErr("server_error", ""))
+	}
+
+	if ac.EnvID == 0 || ac.EnvID != o.req.Host.Config.EnvID {
+		return oauthJSON(http.StatusBadRequest, oauthErr("invalid_grant", "authorization code is invalid or expired"))
 	}
 
 	if o.req.PostFormValue("redirect_uri") != ac.RedirectURI {
@@ -810,6 +819,10 @@ func (o *oauthServer) tokenRefresh() *shttp.Response {
 		return oauthJSON(http.StatusInternalServerError, oauthErr("server_error", ""))
 	}
 
+	if !o.issuedHere(payload) {
+		return oauthJSON(http.StatusBadRequest, oauthErr("invalid_grant", "refresh token is invalid or expired"))
+	}
+
 	// OAuth 2.1 requires public clients to send client_id; when present it must
 	// match the one the refresh token was issued to. We don't hard-require it, so
 	// a client that omits it still works — the single-use refresh token is itself
@@ -836,6 +849,17 @@ func (o *oauthServer) tokenRefresh() *shttp.Response {
 		scope:    payload.Scope,
 		aud:      payload.Audience,
 	})
+}
+
+// issuedHere reports whether the refresh token was issued by this environment.
+// Tokens issued before EnvID was recorded are matched by their audience, which
+// is always the issuing environment's resource URL.
+func (o *oauthServer) issuedHere(p oauthRefreshPayload) bool {
+	if p.EnvID != 0 {
+		return p.EnvID == o.req.Host.Config.EnvID
+	}
+
+	return p.Audience != "" && o.validResource(p.Audience)
 }
 
 // oauthTokenGrant is the identity + grant parameters an access (and optional
@@ -878,6 +902,7 @@ func (o *oauthServer) issueTokens(g oauthTokenGrant) *shttp.Response {
 
 	if scopeRequested(g.scope, scopeOfflineAccess) {
 		refresh, err := oauthRefreshTokens.issue(o.req.Context(), oauthRefreshPayload{
+			EnvID:    o.req.Host.Config.EnvID,
 			UID:      g.uid,
 			EML:      g.eml,
 			ClientID: g.clientID,

@@ -23,6 +23,7 @@ func (s *OAuthSuite) hostWith(conf buildconf.OAuthServerConf) *hosting.Host {
 	return &hosting.Host{
 		Name: "app.example.com",
 		Config: &appconf.Config{
+			EnvID: 1,
 			SKAuth: &buildconf.SKAuthConf{
 				Secret:      oauthSecret,
 				Status:      true,
@@ -266,6 +267,36 @@ func (s *OAuthSuite) Test_Refresh_ClientMismatch() {
 	res := s.refreshReq(s.host(true), refresh, "someone-else")
 	s.Equal(http.StatusBadRequest, res.Status)
 	s.Equal("invalid_grant", s.json(res)["error"])
+}
+
+// Test_Refresh_RejectsTokenFromOtherEnv verifies that a refresh token issued by
+// one app cannot be rotated at another app's token endpoint.
+func (s *OAuthSuite) Test_Refresh_RejectsTokenFromOtherEnv() {
+	verifier := "cross-env-refresh-verifier-1234567"
+	code := s.grantWithScope(s.host(true), "user-9", pkce(verifier), "offline_access", "")
+	refresh := s.json(s.exchange(s.host(true), code, verifier))["refresh_token"].(string)
+
+	res := s.refreshReq(s.otherHost(), refresh, "chatgpt")
+
+	s.Equal(http.StatusBadRequest, res.Status)
+	s.Equal("invalid_grant", s.json(res)["error"])
+}
+
+// Test_Refresh_LegacyToken verifies that a refresh token issued before the
+// environment was recorded still rotates at the app its audience names, and
+// nowhere else.
+func (s *OAuthSuite) Test_Refresh_LegacyToken() {
+	refresh, err := hosting.IssueLegacyOAuthRefreshToken("user-9", "chatgpt", "https://app.example.com")
+	s.Require().NoError(err)
+
+	res := s.refreshReq(s.otherHost(), refresh, "chatgpt")
+	s.Equal(http.StatusBadRequest, res.Status)
+
+	refresh, err = hosting.IssueLegacyOAuthRefreshToken("user-9", "chatgpt", "https://app.example.com")
+	s.Require().NoError(err)
+
+	res = s.refreshReq(s.host(true), refresh, "chatgpt")
+	s.Equal(http.StatusOK, res.Status)
 }
 
 // --- RFC 7009: token revocation ---
