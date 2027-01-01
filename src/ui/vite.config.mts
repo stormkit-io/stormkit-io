@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv } from "vite";
 import path from "path";
-import { createHtmlPlugin } from "vite-plugin-html";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 import basicSsl from "@vitejs/plugin-basic-ssl";
@@ -62,14 +61,14 @@ export default defineConfig(({ mode }) => {
     publicDir: "./public",
     plugins: [
       basicSsl(),
-      createHtmlPlugin({
-        minify: true,
-        inject: {
-          data: {
-            title: `Stormkit - ${env.STORMKIT_PAGE_TITLE || "Console"}`,
-          },
-        },
-      }),
+      {
+        name: "inject-page-title",
+        transformIndexHtml: html =>
+          html.replace(
+            "<%- title %>",
+            `Stormkit - ${env.STORMKIT_PAGE_TITLE || "Console"}`
+          ),
+      },
       svgr(),
       react(),
     ],
