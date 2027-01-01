@@ -205,6 +205,12 @@ programmatically:
   with Magic Link, unsent emails are still viewable under **Mailer** > **Sent
   Emails**.
 
+Without a mailer, email addresses are not confirmed: anyone can register any
+address and is signed in right away. If you enable email and password together
+with another provider (Google, GitHub, GitLab, ...), configure the
+[Mailer](/docs/features/mailer) so a password can't be registered for an
+address its owner later signs in to through that provider.
+
 #### Magic Link
 
 Passwordless sign-in via a one-time link sent by email.
